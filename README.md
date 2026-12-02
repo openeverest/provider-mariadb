@@ -721,6 +721,8 @@ Source of truth: [definition/versions.yaml](definition/versions.yaml).
   resource (`kubectl get provider mariadb -o yaml`). The provider rejects an
   Instance that does not match them, and the UI checks the form against them as
   you type.
+- **Parameter reference:** every value users can set, with its type, constraints
+  and description, in the generated [docs/reference.md](docs/reference.md).
 
 The main technology-specific knob is the engine's `configuration` parameter,
 which is passed through to the MariaDB server as `my.cnf`.
@@ -779,6 +781,7 @@ pre-upgrade check blocks upgrades from clusters still behind it.
 | `internal/common/` | Component name constants |
 | `definition/` | Provider identity, component types, versions, topologies |
 | `charts/provider-mariadb/` | Helm chart (`generated/` is produced by `make generate`) |
+| `docs/reference.md` | Generated parameter reference (`make generate`, from `hack/reference-docs`); change the doc comments in `definition/`, not this file |
 | `config/rbac/role.yaml` | Generated `ClusterRole` — do not edit |
 | `test/integration/` | Chainsaw suites |
 | `test/vars.sh` | Pinned operator and workload versions used by tests |
