@@ -178,6 +178,10 @@ spec:
               repo=${IMG%:*}
               tag=${IMG##*:}
               test "$repo" != "$tag"
+              pull_policy=Never
+              case "$repo" in
+                localhost:*|127.0.0.1:*) pull_policy=IfNotPresent ;;
+              esac
               ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
                 -o jsonpath='{.items[0].metadata.namespace}')
               helm repo add mariadb-operator https://mariadb-operator.github.io/mariadb-operator \
@@ -187,7 +191,7 @@ spec:
                 --namespace "$ns" \
                 --set image.repository="$repo" \
                 --set image.tag="$tag" \
-                --set image.pullPolicy=Never \
+                --set image.pullPolicy="$pull_policy" \
                 --wait --timeout 8m
               kubectl -n "$ns" rollout status deploy/provider-mariadb --timeout=3m
 
