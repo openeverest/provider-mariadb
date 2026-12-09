@@ -20,8 +20,8 @@ import (
 	"path"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -391,10 +391,8 @@ func (p *MariaDBProvider) SyncRestore(
 	return out, nil
 }
 
-// CleanupBackup deletes the operator Backup CR. The mariadb-operator does not
-// purge S3 objects on Backup deletion (retention is time-based via
-// maxRetention), so DeletionPolicy=Delete removes only the CR; the underlying
-// data is left to the storage's retention policy.
+// CleanupBackup honors the Backup's deletion policy, then deletes the operator
+// Backup CR. The operator does not purge S3 objects on CR deletion.
 func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
 	// Scheduled runs own no operator resources: the run Job is owned by the
 	// operator CronJob and its data is governed by the schedule's retention.
@@ -415,6 +413,16 @@ func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1a
 	}
 	if err != nil {
 		return false, fmt.Errorf("get MariaDB backup for cleanup: %w", err)
+	}
+	var completedAt *metav1.Time
+	complete := meta.FindStatusCondition(opBackup.Status.Conditions, mariadbv1alpha1.ConditionTypeComplete)
+	if complete != nil {
+		completedAt = &complete.LastTransitionTime
+	}
+	if completedAt != nil {
+		if err := purgeBackupData(c, backup, backupTypeLogical, &opBackup.CreationTimestamp, completedAt); err != nil {
+			return false, err
+		}
 	}
 	if opBackup.DeletionTimestamp.IsZero() {
 		if err := c.Delete(opBackup); err != nil {

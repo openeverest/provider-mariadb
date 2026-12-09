@@ -256,6 +256,69 @@ spec:
                   }
                 }'
 
+    # Delete removes only this backup's S3 object; Retain removes the CR while
+    # preserving the data. Both backups share the same storage directory.
+    - name: backup-data-deletion-policy
+      timeouts:
+        exec: 5m
+      try:
+        - script:
+            content: |
+              set -eu
+              path=$(kubectl -n "$NAMESPACE" get backup physical-backup \
+                -o jsonpath='{.status.path}')
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups --prefix "$path/" --output json)
+              physical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/physicalbackup-"))] | length')
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$physical" = 1
+              test "$logical" = 1
+        - delete:
+            ref:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Backup
+              name: physical-backup
+        - wait:
+            apiVersion: backup.openeverest.io/v1alpha1
+            kind: Backup
+            name: physical-backup
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              path=$(kubectl -n "$NAMESPACE" get backup logical-backup \
+                -o jsonpath='{.status.path}')
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups --prefix "$path/" --output json)
+              physical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/physicalbackup-"))] | length')
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$physical" = 0
+              test "$logical" = 1
+              kubectl -n "$NAMESPACE" patch backup logical-backup \
+                --type=merge -p '{"spec":{"deletionPolicy":"Retain"}}'
+        - delete:
+            ref:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Backup
+              name: logical-backup
+        - wait:
+            apiVersion: backup.openeverest.io/v1alpha1
+            kind: Backup
+            name: logical-backup
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups \
+                --prefix "backups/$NAMESPACE/physical-source/" --output json)
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$logical" = 1
+
     - name: delete-instances
       try:
         - delete:

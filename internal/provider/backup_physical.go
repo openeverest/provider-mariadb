@@ -20,6 +20,7 @@ import (
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -103,9 +104,8 @@ func syncPhysicalBackup(
 	return exec, nil
 }
 
-// cleanupPhysicalBackup deletes the operator PhysicalBackup CR. As with logical
-// backups, the operator does not purge S3 objects on deletion (retention is
-// time-based via maxRetention), so this removes only the CR.
+// cleanupPhysicalBackup honors the Backup deletion policy before deleting the
+// operator PhysicalBackup CR.
 func cleanupPhysicalBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
 	opBackup := &mariadbv1alpha1.PhysicalBackup{}
 	err := c.Get(opBackup, backup.Name)
@@ -114,6 +114,20 @@ func cleanupPhysicalBackup(c *controller.Context, backup *backupv1alpha1.Backup)
 	}
 	if err != nil {
 		return false, fmt.Errorf("get MariaDB physical backup for cleanup: %w", err)
+	}
+	startedAt := opBackup.Status.LastScheduleTime
+	if startedAt == nil {
+		startedAt = &opBackup.CreationTimestamp
+	}
+	var completedAt *metav1.Time
+	complete := meta.FindStatusCondition(opBackup.Status.Conditions, mariadbv1alpha1.ConditionTypeComplete)
+	if complete != nil {
+		completedAt = &complete.LastTransitionTime
+	}
+	if completedAt != nil {
+		if err := purgeBackupData(c, backup, backupTypePhysical, startedAt, completedAt); err != nil {
+			return false, err
+		}
 	}
 	if opBackup.DeletionTimestamp.IsZero() {
 		if err := c.Delete(opBackup); err != nil {

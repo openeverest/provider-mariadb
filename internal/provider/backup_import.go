@@ -179,7 +179,7 @@ func (p *MariaDBProvider) ImportBackups(
 }
 
 // listStoredObjects lists every object under prefix, keyed relative to it.
-func listStoredObjects(ctx context.Context, s3c importS3Client, bucket, prefix string) ([]storedObject, error) {
+func listStoredObjects(ctx context.Context, s3c s3.ListObjectsV2APIClient, bucket, prefix string) ([]storedObject, error) {
 	var objects []storedObject
 	paginator := s3.NewListObjectsV2Paginator(s3c, &s3.ListObjectsV2Input{
 		Bucket: aws.String(bucket),
