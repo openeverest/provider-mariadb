@@ -124,7 +124,7 @@ spec:
               set -eu
               for instance in upgrade-standalone upgrade-galera upgrade-replication upgrade-pitr; do
                 "$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" "$instance" \
-                  "CREATE DATABASE upgrade_probe; CREATE TABLE upgrade_probe.marker (v INT PRIMARY KEY); INSERT INTO upgrade_probe.marker VALUES (42);"
+                  "CREATE DATABASE upgrade_probe; CREATE TABLE upgrade_probe.marker (v INT PRIMARY KEY); INSERT INTO upgrade_probe.marker VALUES (42); FLUSH BINARY LOGS;"
               done
 
     - name: take-backup
