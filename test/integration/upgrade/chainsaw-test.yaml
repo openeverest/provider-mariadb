@@ -289,7 +289,7 @@ spec:
               value=$("$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" upgrade-restored \
                 "SELECT v FROM upgrade_probe.marker")
               echo "restored marker: $value"
-              test "$value" = 42
+              printf '%s\n' "$value" | grep -qx 42
 
     - name: cleanup
       try:
