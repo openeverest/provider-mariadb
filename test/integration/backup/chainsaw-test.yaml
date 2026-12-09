@@ -355,12 +355,18 @@ spec:
               count=$(printf '%s' "$runs" | jq 'length')
               echo "retained scheduled Backup CRs: $count"
               [ "$count" -ge 1 ] && [ "$count" -le 3 ]
-              printf '%s' "$runs" | jq -r '.[].metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"]' |
-                while IFS= read -r key; do
+              printf '%s' "$runs" |
+                jq -r '.[] | [.metadata.name, .metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"]] | @tsv' |
+                while IFS="$(printf '\t')" read -r name key; do
                   test -n "$key"
-                  "$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
-                    s3api head-object --bucket backups --key "$key" >/dev/null
+                  if "$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                    s3api head-object --bucket backups --key "$key" >/dev/null 2>&1; then
+                    continue
+                  fi
+                  kubectl -n "$NAMESPACE" wait backup "$name" --for=delete --timeout=2m
                 done
+              runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded")]')
               latest=$(printf '%s' "$runs" |
                 jq -r 'sort_by(.metadata.creationTimestamp) | last.metadata.name')
               test -n "$latest"

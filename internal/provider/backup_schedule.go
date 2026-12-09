@@ -445,8 +445,11 @@ func recordScheduledBackupObject(
 	if err := c.Client().Patch(c.Context(), updated, client.MergeFrom(backup)); err != nil {
 		return fmt.Errorf("record scheduled backup object %q: %w", keys[0], err)
 	}
-	backup.Annotations = updated.Annotations
-	backup.ResourceVersion = updated.ResourceVersion
+	latest := &backupv1alpha1.Backup{}
+	if err := c.Get(latest, backup.Name); err != nil {
+		return fmt.Errorf("refresh scheduled Backup %q after object annotation: %w", backup.Name, err)
+	}
+	*backup = *latest
 	return nil
 }
 
