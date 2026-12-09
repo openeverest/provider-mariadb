@@ -11,7 +11,7 @@ pod="s3-cli-$(date +%s%N)"
 kubectl -n "$NAMESPACE" run "$pod" \
   --rm -i --restart=Never \
   --pod-running-timeout=5m \
-  --image=amazon/aws-cli:2 \
+  --image=amazon/aws-cli:2.43.6 \
   --env="AWS_ACCESS_KEY_ID=$access" \
   --env="AWS_SECRET_ACCESS_KEY=$secret" \
   --command -- aws \
