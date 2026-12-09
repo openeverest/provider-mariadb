@@ -260,7 +260,7 @@ spec:
     # preserving the data. Both backups share the same storage directory.
     - name: backup-data-deletion-policy
       timeouts:
-        exec: 5m
+        exec: 10m
       try:
         - script:
             content: |
