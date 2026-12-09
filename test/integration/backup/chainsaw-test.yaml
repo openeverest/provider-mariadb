@@ -388,7 +388,7 @@ spec:
                 --env=MYSQL_PWD="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.password}' | base64 -d)" \
                 --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT id FROM everest.restore_probe WHERE id=42"')
               echo "scheduled restored marker: $value"
-              test "$value" = 42
+              printf '%s\n' "$value" | grep -qx 42
 
     - name: delete-instances
       try:
