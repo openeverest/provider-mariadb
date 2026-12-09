@@ -4,6 +4,11 @@
     - ""
   resources:
     - namespaces
+  verbs:
+    - get
+- apiGroups:
+    - ""
+  resources:
     - persistentvolumeclaims
   verbs:
     - deletecollection
