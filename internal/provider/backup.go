@@ -20,6 +20,7 @@ import (
 	"path"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -420,7 +421,19 @@ func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1a
 		completedAt = &complete.LastTransitionTime
 	}
 	if completedAt != nil {
-		if err := purgeBackupData(c, backup, backupTypeLogical, &opBackup.CreationTimestamp, completedAt); err != nil {
+		startedAt := &opBackup.CreationTimestamp
+		job := &batchv1.Job{}
+		if err := c.Get(job, opBackup.Name); err == nil {
+			if job.Status.StartTime != nil {
+				startedAt = job.Status.StartTime
+			}
+			if job.Status.CompletionTime != nil {
+				completedAt = job.Status.CompletionTime
+			}
+		} else if !apierrors.IsNotFound(err) {
+			return false, fmt.Errorf("get MariaDB backup Job: %w", err)
+		}
+		if err := purgeBackupData(c, backup, backupTypeLogical, startedAt, completedAt); err != nil {
 			return false, err
 		}
 	}

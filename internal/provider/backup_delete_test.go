@@ -26,6 +26,7 @@ import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -104,12 +105,23 @@ func logicalCleanupObjects() (*backupv1alpha1.Backup, *mariadbv1alpha1.Backup) {
 
 func TestCleanupBackupDeletesLogicalObject(t *testing.T) {
 	backup, operator := logicalCleanupObjects()
+	jobStart := metav1.NewTime(time.Date(2026, 12, 9, 12, 0, 50, 0, time.UTC))
+	jobComplete := metav1.NewTime(time.Date(2026, 12, 9, 12, 1, 20, 0, time.UTC))
 	client := withBackupDataClient(t,
 		dbStoragePath+"/backup.2026-12-09T11:00:00Z.sql",
+		dbStoragePath+"/backup.2026-12-09T12:00:10Z.sql",
 		dbStoragePath+"/backup.2026-12-09T12:01:00Z.sql",
 		dbStoragePath+"/backup.2026-12-09T13:00:00Z.sql",
 	)
-	c := newContextWith(t, backup, operator, s3BackupStorage("s3", "https://minio.example.com:9000"))
+	c := newContextWith(t, backup, operator,
+		&batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: operator.Name, Namespace: operator.Namespace},
+			Status: batchv1.JobStatus{
+				StartTime:      &jobStart,
+				CompletionTime: &jobComplete,
+			},
+		},
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
 
 	done, err := (&MariaDBProvider{}).CleanupBackup(c, backup)
 	require.NoError(t, err)
