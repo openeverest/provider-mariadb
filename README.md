@@ -824,6 +824,10 @@ pre-upgrade check blocks upgrades from clusters still behind it.
 kubectl logs -n everest-system deploy/provider-mariadb -f
 ```
 
+For Galera recovery, planned replication switchover, reconciliation suspend
+and logical/physical/PITR restore procedures, see
+[docs/operations.md](docs/operations.md).
+
 | Symptom | Where to look |
 |---|---|
 | `Instance` stuck in `Creating` | `kubectl describe instance <name>` conditions, then the provider logs |
