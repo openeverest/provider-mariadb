@@ -283,6 +283,83 @@ spec:
               done
               exit 1
 
+    - name: scale-in
+      timeouts:
+        assert: 12m
+      try:
+        - patch:
+            file: 32-scale-in.yaml
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: test-replication
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              for attempt in $(seq 1 60); do
+                count=$(kubectl -n "$NAMESPACE" get pods -l 'app.kubernetes.io/instance=test-replication' \
+                  -o json | jq '[.items[] | select(.metadata.name | startswith("test-replication-"))] | length')
+                [ "$count" = 3 ] && exit 0
+                sleep 10
+              done
+              echo "replication scale-in did not remove the fourth pod" >&2
+              exit 1
+
+    # Without MaxScale, the operator must promote a replica, the primary Service
+    # must remain writable, and the old primary must rejoin as a read-only replica.
+    - name: primary-failover
+      timeouts:
+        exec: 20m
+      try:
+        - script:
+            content: |
+              set -eu
+              old=$(kubectl -n "$NAMESPACE" get mariadb test-replication \
+                -o jsonpath='{.status.currentPrimary}')
+              kubectl -n "$NAMESPACE" create configmap replication-failover \
+                --from-literal=old-primary="$old"
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "INSERT INTO everest.scale_probe (id) VALUES (5);"
+              kubectl -n "$NAMESPACE" delete pod "$old" --wait=false
+
+              promoted=0
+              for attempt in $(seq 1 90); do
+                current=$(kubectl -n "$NAMESPACE" get mariadb test-replication \
+                  -o jsonpath='{.status.currentPrimary}' 2>/dev/null || true)
+                ready=$(kubectl -n "$NAMESPACE" get instance test-replication \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                if [ -n "$current" ] && [ "$current" != "$old" ] && [ "$ready" = "True" ]; then
+                  echo "promoted $current after deleting $old"
+                  promoted=1
+                  break
+                fi
+                sleep 10
+              done
+              [ "$promoted" = 1 ]
+
+              kubectl -n "$NAMESPACE" wait pod/"$old" --for=condition=Ready --timeout=8m
+              readonly=$(kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT @@read_only;")
+              test "$readonly" = 1
+              for pod in test-replication-0 test-replication-1 test-replication-2; do
+                for check in $(seq 1 18); do
+                  rows=$(kubectl -n "$NAMESPACE" exec "$pod" -c mariadb -- \
+                    env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                    "SELECT GROUP_CONCAT(id ORDER BY id) FROM everest.scale_probe;" 2>/dev/null || true)
+                  [ "$rows" = "1,2,3,4,5" ] && break
+                  sleep 10
+                done
+                test "$rows" = "1,2,3,4,5"
+              done
+
     - name: delete-instance
       try:
         - delete:

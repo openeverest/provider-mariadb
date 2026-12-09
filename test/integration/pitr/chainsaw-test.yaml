@@ -338,3 +338,10 @@ spec:
             timeout: 3m
             for:
               deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: PointInTimeRecovery
+            name: pitr-source-pitr
+            timeout: 3m
+            for:
+              deletion: {}

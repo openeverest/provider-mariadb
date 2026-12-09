@@ -251,3 +251,10 @@ spec:
             timeout: 3m
             for:
               deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: MaxScale
+            name: test-maxscale-maxscale
+            timeout: 3m
+            for:
+              deletion: {}

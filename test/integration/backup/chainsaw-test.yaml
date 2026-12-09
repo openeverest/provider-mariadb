@@ -256,6 +256,41 @@ spec:
                   }
                 }'
 
+    # The same logical Backup can also restore in place into its source
+    # Instance. Mutate the source first so success proves the dump was replayed.
+    - name: logical-inplace-restore
+      timeouts:
+        assert: 10m
+        exec: 3m
+      try:
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "DELETE FROM everest.restore_probe; INSERT INTO everest.restore_probe VALUES (99);"
+        - apply:
+            file: 75-inplace-restore.yaml
+        - assert:
+            resource:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Restore
+              metadata:
+                name: logical-inplace
+              status:
+                state: Succeeded
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              value=$(kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                "SELECT id FROM everest.restore_probe;")
+              test "$value" = 42
+
     # Delete removes only this backup's S3 object; Retain removes the CR while
     # preserving the data. Both backups share the same storage directory.
     - name: backup-data-deletion-policy
