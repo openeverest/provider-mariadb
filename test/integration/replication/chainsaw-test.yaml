@@ -310,6 +310,35 @@ spec:
               echo "replication scale-in did not remove the fourth pod" >&2
               exit 1
 
+    - name: planned-switchover
+      timeouts:
+        exec: 10m
+      try:
+        - script:
+            content: |
+              set -eu
+              current=$(kubectl -n "$NAMESPACE" get mariadb test-replication \
+                -o jsonpath='{.status.currentPrimary}')
+              index=${current##*-}
+              target_index=$(( (index + 1) % 3 ))
+              target="test-replication-$target_index"
+              kubectl -n "$NAMESPACE" patch mariadb test-replication --type=merge \
+                -p "{\"spec\":{\"replication\":{\"primary\":{\"podIndex\":$target_index}}}}"
+              for attempt in $(seq 1 60); do
+                promoted=$(kubectl -n "$NAMESPACE" get mariadb test-replication \
+                  -o jsonpath='{.status.currentPrimary}' 2>/dev/null || true)
+                ready=$(kubectl -n "$NAMESPACE" get instance test-replication \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                if [ "$promoted" = "$target" ] && [ "$ready" = "True" ]; then
+                  echo "switched from $current to $target"
+                  kubectl -n "$NAMESPACE" patch mariadb test-replication --type=merge \
+                    -p '{"spec":{"replication":{"primary":{"podIndex":null}}}}'
+                  exit 0
+                fi
+                sleep 10
+              done
+              exit 1
+
     # Without MaxScale, the operator must promote a replica, the primary Service
     # must remain writable, and the old primary must rejoin as a read-only replica.
     - name: primary-failover

@@ -199,8 +199,23 @@ spec:
                 sleep 5
               done
               test "$count" = 3
-              kubectl -n "$NAMESPACE" patch mariadb test-galera --type=merge \
-                -p '{"spec":{"galera":{"recovery":{"forceClusterBootstrapInPod":"test-galera-0"}}}}'
+              bootstrap=""
+              for attempt in $(seq 1 60); do
+                ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                [ "$ready" = "True" ] && break
+                bootstrap=$(kubectl -n "$NAMESPACE" get mariadb test-galera -o json |
+                  jq -r '.status.galeraRecovery.recovered // {} |
+                    to_entries | sort_by(.value.seqno) | last.key // empty')
+                [ -n "$bootstrap" ] && break
+                sleep 10
+              done
+              if [ "$ready" != "True" ]; then
+                test -n "$bootstrap"
+                echo "forcing recovery from $bootstrap (highest recovered seqno)"
+                kubectl -n "$NAMESPACE" patch mariadb test-galera --type=merge \
+                  -p "{\"spec\":{\"galera\":{\"recovery\":{\"forceClusterBootstrapInPod\":\"$bootstrap\"}}}}"
+              fi
               for attempt in $(seq 1 90); do
                 ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
                   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
@@ -208,6 +223,8 @@ spec:
                 sleep 10
               done
               test "$ready" = "True"
+              kubectl -n "$NAMESPACE" patch mariadb test-galera --type=merge \
+                -p '{"spec":{"galera":{"recovery":{"forceClusterBootstrapInPod":null}}}}'
               for i in 0 1 2; do
                 rows=$(kubectl -n "$NAMESPACE" exec "test-galera-$i" -c mariadb -- \
                   env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
