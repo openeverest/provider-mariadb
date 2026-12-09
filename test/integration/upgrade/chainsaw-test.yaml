@@ -180,6 +180,8 @@ spec:
               test "$repo" != "$tag"
               ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
                 -o jsonpath='{.items[0].metadata.namespace}')
+              helm repo add mariadb-operator https://mariadb-operator.github.io/mariadb-operator \
+                --force-update
               helm dependency build "$PROVIDER_ROOT_PATH/charts/provider-mariadb"
               helm upgrade provider-mariadb "$PROVIDER_ROOT_PATH/charts/provider-mariadb" \
                 --namespace "$ns" \
