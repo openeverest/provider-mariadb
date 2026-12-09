@@ -21,7 +21,7 @@ kubectl -n "$NAMESPACE" run "$pod" \
   --command -- aws \
   --endpoint-url http://seaweedfs.seaweedfs.svc.cluster.local \
   --region us-east-1 \
-  --no-cli-pager "$@"
+  --no-cli-pager "$@" >/dev/null
 
 deadline=$(( $(date +%s) + 300 ))
 while :; do
