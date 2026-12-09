@@ -1,0 +1,289 @@
+---
+# Release upgrade suite.
+#
+# CI installs PREVIOUS_PROVIDER_VERSION before this test. The suite creates
+# representative live Instances with data, backups and PITR, upgrades the chart
+# to the current checkout and verifies the old workloads and backup remain usable.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: upgrade
+spec:
+  concurrent: false
+  description: |
+    Upgrade the provider from the previous released chart without losing data,
+    rotating credentials, restarting database pods or invalidating backups and
+    the PITR recovery window.
+
+  catch:
+    - script:
+        content: kubectl -n $NAMESPACE get instance,backup,mariadb,maxscale,pointintimerecovery,pods -o wide
+    - script:
+        content: |
+          ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
+            -o jsonpath='{.items[0].metadata.namespace}')
+          [ -n "$ns" ] && kubectl -n "$ns" logs -l app.kubernetes.io/name=provider-mariadb \
+            --all-containers --tail 200 || echo "provider deployment not found"
+    - script:
+        content: helm list -A
+
+  steps:
+    - name: released-provider-installed
+      try:
+        - script:
+            content: |
+              set -eu
+              test -n "${PREVIOUS_PROVIDER_VERSION:-}"
+              ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
+                -o jsonpath='{.items[0].metadata.namespace}')
+              chart=$(helm list -n "$ns" -f '^provider-mariadb$' -o json | jq -r '.[0].chart')
+              echo "installed chart: $chart"
+              test "$chart" = "provider-mariadb-$PREVIOUS_PROVIDER_VERSION"
+
+    - name: setup-seaweedfs
+      timeouts:
+        exec: 4m
+      try:
+        - script:
+            content: |
+              set -eu
+              kubectl apply -f "${PROVIDER_ROOT_PATH}/dev/resources/seaweedfs.yaml"
+              kubectl -n seaweedfs rollout status deploy/seaweedfs --timeout=180s
+
+    - name: create-backup-storage
+      try:
+        - apply:
+            file: 10-backupstorage.yaml
+        - assert:
+            resource:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: BackupStorage
+              metadata:
+                name: upgrade-s3
+              status:
+                (conditions[?type == 'Accepted'].status | [0]): "True"
+
+    - name: create-instances
+      try:
+        - apply:
+            file: 20-standalone.yaml
+        - apply:
+            file: 21-galera.yaml
+        - apply:
+            file: 22-replication.yaml
+
+    - name: instances-running
+      timeouts:
+        assert: 15m
+      try:
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-standalone
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-galera
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-replication
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+
+    - name: seed-data
+      timeouts:
+        exec: 5m
+      try:
+        - script:
+            content: |
+              set -eu
+              for instance in upgrade-standalone upgrade-galera upgrade-replication; do
+                "$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" "$instance" \
+                  "CREATE DATABASE upgrade_probe; CREATE TABLE upgrade_probe.marker (v INT PRIMARY KEY); INSERT INTO upgrade_probe.marker VALUES (42);"
+              done
+
+    - name: take-backup
+      timeouts:
+        assert: 10m
+      try:
+        - apply:
+            file: 30-backup.yaml
+        - assert:
+            resource:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Backup
+              metadata:
+                name: upgrade-backup
+              status:
+                state: Succeeded
+
+    - name: wait-for-pitr
+      timeouts:
+        assert: 25m
+      try:
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-replication
+              status:
+                backup:
+                  storages:
+                    - name: upgrade-s3
+                      pitr:
+                        state: Available
+                        (latestRestorableTime != ''): true
+
+    - name: snapshot-state
+      try:
+        - script:
+            content: |
+              "$PROVIDER_ROOT_PATH/test/integration/upgrade/state.sh" snapshot \
+                upgrade-standalone upgrade-galera upgrade-replication
+
+    - name: upgrade-provider
+      timeouts:
+        exec: 10m
+      try:
+        - script:
+            content: |
+              set -eu
+              test -n "${IMG:-}"
+              repo=${IMG%:*}
+              tag=${IMG##*:}
+              test "$repo" != "$tag"
+              ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
+                -o jsonpath='{.items[0].metadata.namespace}')
+              helm dependency build "$PROVIDER_ROOT_PATH/charts/provider-mariadb"
+              helm upgrade provider-mariadb "$PROVIDER_ROOT_PATH/charts/provider-mariadb" \
+                --namespace "$ns" \
+                --set image.repository="$repo" \
+                --set image.tag="$tag" \
+                --set image.pullPolicy=Never \
+                --wait --timeout 8m
+              kubectl -n "$ns" rollout status deploy/provider-mariadb --timeout=3m
+
+    - name: state-unchanged
+      timeouts:
+        assert: 10m
+      try:
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-standalone
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-galera
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-replication
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-replication
+              status:
+                backup:
+                  storages:
+                    - name: upgrade-s3
+                      pitr:
+                        state: Available
+                        (latestRestorableTime != ''): true
+        - script:
+            content: |
+              "$PROVIDER_ROOT_PATH/test/integration/upgrade/state.sh" verify \
+                upgrade-standalone upgrade-galera upgrade-replication
+
+    - name: data-unchanged
+      timeouts:
+        exec: 5m
+      try:
+        - script:
+            content: |
+              set -eu
+              for instance in upgrade-standalone upgrade-galera upgrade-replication; do
+                value=$("$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" "$instance" \
+                  "SELECT v FROM upgrade_probe.marker")
+                echo "$instance marker: $value"
+                printf '%s' "$value" | grep -qx 42
+              done
+
+    - name: old-backup-still-restores
+      timeouts:
+        assert: 12m
+        exec: 3m
+      try:
+        - apply:
+            file: 40-restore.yaml
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-restored
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+                (conditions[?type == 'DataSourceReady'].status | [0]): "True"
+        - script:
+            content: |
+              value=$("$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" upgrade-restored \
+                "SELECT v FROM upgrade_probe.marker")
+              echo "restored marker: $value"
+              test "$value" = 42
+
+    - name: cleanup
+      try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: upgrade-restored
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: upgrade-standalone
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: upgrade-galera
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: upgrade-replication

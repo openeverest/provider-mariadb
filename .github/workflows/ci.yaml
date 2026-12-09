@@ -204,3 +204,14 @@ jobs:
       make_target: test-integration-reinstall
       suite: reinstall
     secrets: inherit
+
+  test-integration-upgrade:
+    name: Integration / upgrade
+    needs: [lint, build, verify]
+    uses: ./.github/workflows/integration-test.yaml
+    with:
+      openeverest_ref: ${{ github.event_name == 'schedule' && 'main' || inputs.openeverest_ref || '' }}
+      make_target: test-integration-upgrade
+      provider_version: "0.3.1"
+      suite: upgrade
+    secrets: inherit
