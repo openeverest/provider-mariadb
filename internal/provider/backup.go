@@ -353,6 +353,16 @@ func (p *MariaDBProvider) SyncRestore(
 			Message: "Waiting for source Backup to succeed",
 		}, nil
 	}
+	available, err := backupDataAvailable(c, sourceBackup)
+	if err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	}
+	if !available {
+		return controller.RestoreExecutionStatus{
+			State:   backupv1alpha1.RestoreStateFailed,
+			Message: fmt.Sprintf("Source Backup %q data no longer exists in storage", sourceBackup.Name),
+		}, nil
+	}
 
 	// SyncBackup names the operator Backup after the Backup CR, so the same
 	// name resolves the source; prefer the recorded ref when present.

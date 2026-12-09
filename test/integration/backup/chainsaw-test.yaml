@@ -319,8 +319,84 @@ spec:
               logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
               test "$logical" = 1
 
+    # Scheduled runs are mirrored as Backup CRs. Once retention prunes the
+    # object, the stale CR must disappear as well; every remaining record is
+    # still backed by an object and can seed a new Instance.
+    - name: scheduled-mirror-retention
+      timeouts:
+        assert: 12m
+        exec: 10m
+      try:
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" patch instance physical-source --type=json \
+                -p '[{"op":"add","path":"/spec/backup/storages/0/schedules","value":[{
+                  "name":"minute",
+                  "enabled":true,
+                  "cron":"*/1 * * * *",
+                  "retention":{"type":"count","count":1},
+                  "parameters":{"type":"logical"}
+                }]}]'
+              deadline=$(( $(date +%s) + 600 ))
+              while :; do
+                runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                  jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded" and .metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"])] | length')
+                [ "$runs" -ge 2 ] && break
+                [ "$(date +%s)" -lt "$deadline" ] || {
+                  echo "scheduled backup records did not become annotated" >&2
+                  exit 1
+                }
+                sleep 15
+              done
+              sleep 150
+              runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded")]')
+              count=$(printf '%s' "$runs" | jq 'length')
+              echo "retained scheduled Backup CRs: $count"
+              [ "$count" -ge 1 ] && [ "$count" -le 3 ]
+              printf '%s' "$runs" | jq -r '.[].metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"]' |
+                while IFS= read -r key; do
+                  test -n "$key"
+                  "$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                    s3api head-object --bucket backups --key "$key" >/dev/null
+                done
+              latest=$(printf '%s' "$runs" |
+                jq -r 'sort_by(.metadata.creationTimestamp) | last.metadata.name')
+              test -n "$latest"
+              sed "s/__BACKUP__/$latest/" \
+                "$PROVIDER_ROOT_PATH/test/integration/backup/70-scheduled-restored.yaml" |
+                kubectl -n "$NAMESPACE" apply -f -
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: scheduled-restored
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+                (conditions[?type == 'DataSourceReady'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              value=$(kubectl -n "$NAMESPACE" run scheduled-restore-check \
+                --rm -i --restart=Never --image=mariadb:12.3 \
+                --env=DB_HOST="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.host}' | base64 -d)" \
+                --env=DB_PORT="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.port}' | base64 -d)" \
+                --env=DB_USER="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.username}' | base64 -d)" \
+                --env=MYSQL_PWD="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.password}' | base64 -d)" \
+                --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT id FROM everest.restore_probe WHERE id=42"')
+              echo "scheduled restored marker: $value"
+              test "$value" = 42
+
     - name: delete-instances
       try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: scheduled-restored
         - delete:
             ref:
               apiVersion: core.openeverest.io/v1alpha1

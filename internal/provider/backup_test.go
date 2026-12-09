@@ -498,7 +498,7 @@ func TestSyncBackupPendingWithoutMariaDB(t *testing.T) {
 	sdkBackup := &backupv1alpha1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
 		Spec: backupv1alpha1.BackupSpec{
-			Origin:     backupv1alpha1.BackupOrigin{
+			Origin: backupv1alpha1.BackupOrigin{
 				Type:        backupv1alpha1.BackupOriginTypeInstance,
 				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
 			},
@@ -519,6 +519,7 @@ func TestSyncRestoreWaitsForSucceededBackup(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
 		Status:     backupv1alpha1.BackupStatus{State: backupv1alpha1.BackupStateRunning},
 	}
+
 	restore := &backupv1alpha1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
 		Spec: backupv1alpha1.RestoreSpec{
@@ -539,6 +540,47 @@ func TestSyncRestoreWaitsForSucceededBackup(t *testing.T) {
 	// The operator Restore must not be created until the source Backup succeeds.
 	err = c.Get(&mariadbv1alpha1.Restore{}, "restore-1")
 	assert.True(t, controller.IsNotFound(err))
+}
+
+func TestSyncRestoreRejectsMissingBackupData(t *testing.T) {
+	key := dbStoragePath + "/backup.2026-12-09T12:00:00Z.sql"
+	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	source := &backupv1alpha1.Backup{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "backup-1",
+			Namespace:   "ns",
+			Annotations: map[string]string{backupObjectKeyAnnotation: key},
+		},
+		Spec: backupv1alpha1.BackupSpec{
+			Origin:     backupv1alpha1.BackupOrigin{Type: backupv1alpha1.BackupOriginTypeInstance},
+			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+		},
+		Status: backupv1alpha1.BackupStatus{
+			State: backupv1alpha1.BackupStateSucceeded,
+			Path:  dbStoragePath,
+		},
+	}
+	restore := &backupv1alpha1.Restore{
+		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
+		Spec: backupv1alpha1.RestoreSpec{
+			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
+			DataSource: backupv1alpha1.DataSource{
+				Type: backupv1alpha1.DataSourceTypeBackup,
+				Backup: &backupv1alpha1.DataSourceBackup{
+					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
+				},
+			},
+		},
+	}
+	fake := withBackupDataClient(t)
+	fake.missingKeys[key] = true
+	c := newContextWith(t, mdb, source, restore,
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	exec, err := (&MariaDBProvider{}).SyncRestore(c, restore)
+	require.NoError(t, err)
+	assert.Equal(t, backupv1alpha1.RestoreStateFailed, exec.State)
+	assert.Contains(t, exec.Message, "data no longer exists")
 }
 
 func TestSyncRestoreCreatesOperatorRestore(t *testing.T) {

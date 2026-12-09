@@ -23,6 +23,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,8 +37,9 @@ import (
 )
 
 type fakeBackupDataClient struct {
-	keys    []string
-	deleted []string
+	keys        []string
+	deleted     []string
+	missingKeys map[string]bool
 }
 
 func (f *fakeBackupDataClient) ListObjectsV2(
@@ -59,9 +61,19 @@ func (f *fakeBackupDataClient) DeleteObject(
 	return &s3.DeleteObjectOutput{}, nil
 }
 
+func (f *fakeBackupDataClient) HeadObject(
+	_ context.Context, in *s3.HeadObjectInput, _ ...func(*s3.Options),
+) (*s3.HeadObjectOutput, error) {
+	key := aws.ToString(in.Key)
+	if f.missingKeys[key] {
+		return nil, &smithy.GenericAPIError{Code: "NoSuchKey", Message: "not found"}
+	}
+	return &s3.HeadObjectOutput{}, nil
+}
+
 func withBackupDataClient(t *testing.T, keys ...string) *fakeBackupDataClient {
 	t.Helper()
-	fake := &fakeBackupDataClient{keys: keys}
+	fake := &fakeBackupDataClient{keys: keys, missingKeys: map[string]bool{}}
 	original := newBackupDataClient
 	newBackupDataClient = func(context.Context, client.Client, *backupv1alpha1.BackupStorage) (backupDataClient, error) {
 		return fake, nil

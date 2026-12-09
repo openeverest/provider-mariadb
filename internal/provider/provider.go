@@ -107,12 +107,31 @@ func New() *MariaDBProvider {
 				controller.WatchExternal(&mariadbv1alpha1.Grant{},
 					handler.EnqueueRequestsFromMapFunc(enqueueOperatorChildInstance()),
 				),
+				// Recheck retention whenever a scheduled backup Job changes.
+				// The operator prunes old S3 data during a run; this lets the
+				// provider remove Backup CRs once their data is gone.
+				controller.WatchExternal(&batchv1.Job{},
+					handler.EnqueueRequestsFromMapFunc(scheduledRunToInstanceRequest)),
 			},
 		},
 	}
+
 	p.SetShippedBackupClasses(backupclasses.Shipped())
 
 	return p
+}
+
+func scheduledRunToInstanceRequest(_ context.Context, obj client.Object) []reconcile.Request {
+	labels := obj.GetLabels()
+	if labels[scheduleLabel] == "" || labels[instanceLabel] == "" {
+		return nil
+	}
+	return []reconcile.Request{{
+		NamespacedName: client.ObjectKey{
+			Namespace: obj.GetNamespace(),
+			Name:      labels[instanceLabel],
+		},
+	}}
 }
 
 // Sync ensures the MariaDB CR exists and reflects the current Instance spec.
