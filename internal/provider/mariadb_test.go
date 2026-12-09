@@ -377,3 +377,30 @@ func TestCleanupMariaDB_DeletesDataPVCs(t *testing.T) {
 
 	require.NoError(t, CleanupMariaDB(h.Context), "a repeated cleanup must not fail")
 }
+
+func TestCleanupMariaDB_OrphanRetainsDataPVCs(t *testing.T) {
+	pvc := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
+		return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels}}
+	}
+	h := newSyncHarness(t, "galera", nil,
+		&mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"}},
+		pvc("storage-test-0", mariadbPodLabels("test")),
+		pvc("galera-test-0", mariadbPodLabels("test")),
+		pvc("storage-other-0", mariadbPodLabels("other")),
+	)
+	h.Instance().Spec.DeletionPolicy = corev1alpha1.InstanceDeletionPolicyOrphan
+
+	require.NoError(t, CleanupMariaDB(h.Context))
+
+	pvcs := &corev1.PersistentVolumeClaimList{}
+	require.NoError(t, h.List(pvcs))
+	var names []string
+	for _, p := range pvcs.Items {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"storage-test-0", "galera-test-0", "storage-other-0"}, names)
+
+	exists, err := h.Exists(&mariadbv1alpha1.MariaDB{}, "test")
+	require.NoError(t, err)
+	assert.False(t, exists, "Orphan stops PVC cleanup, not engine cleanup")
+}

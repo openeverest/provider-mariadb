@@ -511,8 +511,9 @@ func resolveHost(c *controller.Context, serviceName string) string {
 // performs any finalizer-driven cleanup. MaxScale goes first so it stops managing
 // the servers before they disappear.
 //
-// The data PVCs are deleted here as well, since the StatefulSet keeps the default
-// Retain policy and a same-name Instance would otherwise reattach the old datadir.
+// For Cascade deletion, the data PVCs are deleted here as well, since the
+// StatefulSet keeps the default Retain policy and a same-name Instance would
+// otherwise reattach the old datadir. Orphan retains the PVCs for recovery.
 func CleanupMariaDB(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Cleaning up MariaDB cluster", "cluster", c.Name())
@@ -531,12 +532,14 @@ func CleanupMariaDB(c *controller.Context) error {
 		return fmt.Errorf("delete MariaDB: %w", err)
 	}
 
-	// The StatefulSet labels its PVCs with its selector labels, so this matches the
-	// storage and Galera config PVCs, and no backup, restore or MaxScale PVC. A PVC
-	// still mounted is removed once its pod is gone.
-	if err := c.Client().DeleteAllOf(c.Context(), &corev1.PersistentVolumeClaim{},
-		client.InNamespace(c.Namespace()), client.MatchingLabels(mariadbPodLabels(c.Name()))); err != nil {
-		return fmt.Errorf("delete MariaDB PVCs: %w", err)
+	if c.Instance().Spec.DeletionPolicy != corev1alpha1.InstanceDeletionPolicyOrphan {
+		// The StatefulSet labels its PVCs with its selector labels, so this matches the
+		// storage and Galera config PVCs, and no backup, restore or MaxScale PVC. A PVC
+		// still mounted is removed once its pod is gone.
+		if err := c.Client().DeleteAllOf(c.Context(), &corev1.PersistentVolumeClaim{},
+			client.InNamespace(c.Namespace()), client.MatchingLabels(mariadbPodLabels(c.Name()))); err != nil {
+			return fmt.Errorf("delete MariaDB PVCs: %w", err)
+		}
 	}
 
 	return nil

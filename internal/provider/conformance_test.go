@@ -33,6 +33,7 @@ import (
 var gatedPaths = map[string]string{
 	"spec.components.proxy.replicas":            "applied only while the proxy is enabled",
 	"spec.components.proxy.service.serviceType": "applied only while the proxy is enabled",
+	"spec.deletionPolicy":                       "consumed during provider cleanup instead of applied to an operator resource",
 	// The probe can only set an invented string, which Validate rejects;
 	// TestBuildTLS covers every mode.
 	"spec.parameters.tls.mode": "takes one of a fixed set of values",
