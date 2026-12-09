@@ -285,3 +285,57 @@ spec:
                 "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'pvc_marker'")
               echo "pvc_marker databases: $found"
               test "$found" = 0
+
+    # Orphan keeps the data PVC and credentials. A later Instance with the same
+    # name can intentionally reconnect to the retained datadir.
+    - name: orphan-instance-data
+      timeouts:
+        assert: 8m
+      try:
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -e 'CREATE DATABASE retained_pvc_marker'
+              kubectl -n "$NAMESPACE" patch instances.core.openeverest.io test-instance \
+                --type=merge -p '{"spec":{"deletionPolicy":"Orphan"}}'
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: test-instance
+        - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
+            name: test-instance
+            timeout: 2m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: MariaDB
+            name: test-instance
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" get persistentvolumeclaim storage-test-instance-0
+              kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root
+        - apply:
+            file: 10-create-instance.yaml
+        - assert:
+            file: 11-assert.yaml
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              found=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -Nse \
+                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'retained_pvc_marker'")
+              echo "retained_pvc_marker databases: $found"
+              test "$found" = 1

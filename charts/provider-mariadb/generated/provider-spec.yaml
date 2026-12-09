@@ -270,6 +270,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -303,6 +315,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -543,6 +556,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -576,6 +601,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -805,6 +831,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -838,6 +876,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
