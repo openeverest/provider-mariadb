@@ -31,18 +31,3 @@ spec:
         requests:
           cpu: 100m
           memory: 256M
-  backup:
-    enabled: true
-    classRef:
-      name: mariadb
-    storages:
-      - storageRef:
-          name: upgrade-s3
-        pitr:
-          enabled: true
-        schedules:
-          - name: base
-            enabled: true
-            cron: "*/5 * * * *"
-            parameters:
-              type: physical

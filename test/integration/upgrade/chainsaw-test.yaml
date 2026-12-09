@@ -71,6 +71,8 @@ spec:
             file: 21-galera.yaml
         - apply:
             file: 22-replication.yaml
+        - apply:
+            file: 23-pitr.yaml
 
     - name: instances-running
       timeouts:
@@ -103,6 +105,15 @@ spec:
               status:
                 phase: Provisioned
                 (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-pitr
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
 
     - name: seed-data
       timeouts:
@@ -111,7 +122,7 @@ spec:
         - script:
             content: |
               set -eu
-              for instance in upgrade-standalone upgrade-galera upgrade-replication; do
+              for instance in upgrade-standalone upgrade-galera upgrade-replication upgrade-pitr; do
                 "$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" "$instance" \
                   "CREATE DATABASE upgrade_probe; CREATE TABLE upgrade_probe.marker (v INT PRIMARY KEY); INSERT INTO upgrade_probe.marker VALUES (42);"
               done
@@ -140,7 +151,7 @@ spec:
               apiVersion: core.openeverest.io/v1alpha1
               kind: Instance
               metadata:
-                name: upgrade-replication
+                name: upgrade-pitr
               status:
                 backup:
                   storages:
@@ -154,7 +165,7 @@ spec:
         - script:
             content: |
               "$PROVIDER_ROOT_PATH/test/integration/upgrade/state.sh" snapshot \
-                upgrade-standalone upgrade-galera upgrade-replication
+                upgrade-standalone upgrade-galera upgrade-replication upgrade-pitr
 
     - name: upgrade-provider
       timeouts:
@@ -214,7 +225,16 @@ spec:
               apiVersion: core.openeverest.io/v1alpha1
               kind: Instance
               metadata:
-                name: upgrade-replication
+                name: upgrade-pitr
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: upgrade-pitr
               status:
                 backup:
                   storages:
@@ -225,7 +245,7 @@ spec:
         - script:
             content: |
               "$PROVIDER_ROOT_PATH/test/integration/upgrade/state.sh" verify \
-                upgrade-standalone upgrade-galera upgrade-replication
+                upgrade-standalone upgrade-galera upgrade-replication upgrade-pitr
 
     - name: data-unchanged
       timeouts:
@@ -234,7 +254,7 @@ spec:
         - script:
             content: |
               set -eu
-              for instance in upgrade-standalone upgrade-galera upgrade-replication; do
+              for instance in upgrade-standalone upgrade-galera upgrade-replication upgrade-pitr; do
                 value=$("$PROVIDER_ROOT_PATH/test/integration/upgrade/sql.sh" "$instance" \
                   "SELECT v FROM upgrade_probe.marker")
                 echo "$instance marker: $value"
@@ -287,3 +307,8 @@ spec:
               apiVersion: core.openeverest.io/v1alpha1
               kind: Instance
               name: upgrade-replication
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: upgrade-pitr
