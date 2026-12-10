@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
@@ -175,7 +176,9 @@ func TestBuildConnectionDetailsIncludesTLSCA(t *testing.T) {
 func TestBuildConnectionDetailsEscapesURIUserInfo(t *testing.T) {
 	objs := connectionSecrets("test")
 	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte(`p@ss:/?#[]`)
-	details, err := buildConnectionDetails(newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...), nil)
+	c := newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...)
+	c.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+	details, err := buildConnectionDetails(c, nil)
 	require.NoError(t, err)
 
 	parsed, err := url.Parse(details.URI)
@@ -184,6 +187,14 @@ func TestBuildConnectionDetailsEscapesURIUserInfo(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, `p@ss:/?#[]`, password)
 	assert.Contains(t, details.URI, "%40")
+}
+
+func TestBuildConnectionDetailsKeepsLegacyURI(t *testing.T) {
+	objs := connectionSecrets("test")
+	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte("safe-password")
+	details, err := buildConnectionDetails(newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "mysql://everest:safe-password@test.default.svc:3306/everest", details.URI)
 }
 
 func TestBuildConnectionDetailsWaitsForTLSCA(t *testing.T) {

@@ -544,11 +544,16 @@ func buildConnectionDetails(c *controller.Context, mxs *mariadbv1alpha1.MaxScale
 		additionalProperties[adminCAKey] = ca
 	}
 
-	uri := url.URL{
-		Scheme: "mysql",
-		User:   url.UserPassword(username, password),
-		Host:   net.JoinHostPort(host, port),
-		Path:   "/" + defaultInitialDatabase,
+	uri := fmt.Sprintf("mysql://%s:%s@%s:%s/%s",
+		username, password, host, port, defaultInitialDatabase,
+	)
+	if c.Instance().Spec.UserSecretRef != nil {
+		uri = (&url.URL{
+			Scheme: "mysql",
+			User:   url.UserPassword(username, password),
+			Host:   net.JoinHostPort(host, port),
+			Path:   "/" + defaultInitialDatabase,
+		}).String()
 	}
 	return controller.ConnectionDetails{
 		Type:                 "mysql",
@@ -557,7 +562,7 @@ func buildConnectionDetails(c *controller.Context, mxs *mariadbv1alpha1.MaxScale
 		Port:                 port,
 		Username:             username,
 		Password:             password,
-		URI:                  uri.String(),
+		URI:                  uri,
 		AdditionalProperties: additionalProperties,
 	}, nil
 }
