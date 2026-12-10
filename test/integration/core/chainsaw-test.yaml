@@ -170,15 +170,21 @@ spec:
                 echo "StorageClass $storage_class does not support expansion; no-op"
                 exit 0
               fi
+              current=$(kubectl -n "$NAMESPACE" get pvc storage-test-instance-0 \
+                -o jsonpath='{.status.capacity.storage}')
+              case "$current" in
+                *Gi) target="$(( ${current%Gi} + 1 ))Gi" ;;
+                *) echo "unsupported PVC capacity format $current" >&2; exit 1 ;;
+              esac
               kubectl -n "$NAMESPACE" patch instance test-instance --type=merge \
-                -p '{"spec":{"components":{"engine":{"storage":{"size":"2Gi"}}}}}'
+                -p "{\"spec\":{\"components\":{\"engine\":{\"storage\":{\"size\":\"$target\"}}}}}"
               for attempt in $(seq 1 72); do
                 capacity=$(kubectl -n "$NAMESPACE" get pvc storage-test-instance-0 \
                   -o jsonpath='{.status.capacity.storage}')
                 ready=$(kubectl -n "$NAMESPACE" get instance test-instance \
                   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
                 echo "PVC capacity=$capacity InstanceReady=$ready"
-                if [ "$capacity" = "2Gi" ] && [ "$ready" = "True" ]; then exit 0; fi
+                if [ "$capacity" = "$target" ] && [ "$ready" = "True" ]; then exit 0; fi
                 sleep 10
               done
               exit 1
