@@ -28,7 +28,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/util/csaupgrade"
+	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -194,6 +198,9 @@ func StopProvider(ctx context.Context, cl client.Client, namespace, name string,
 			return fmt.Errorf("scale down the provider Deployment %s/%s: %w", namespace, name, err)
 		}
 	}
+	if err := migrateHelmFieldOwnership(ctx, cl, deployment); err != nil {
+		return fmt.Errorf("preserve Helm field ownership on the provider Deployment %s/%s: %w", namespace, name, err)
+	}
 	selector, err := metav1.LabelSelectorAsSelector(deployment.Spec.Selector)
 	if err != nil {
 		return fmt.Errorf("provider Deployment %s/%s selector: %w", namespace, name, err)
@@ -209,6 +216,27 @@ func StopProvider(ctx context.Context, cl client.Client, namespace, name string,
 		return fmt.Errorf("wait for the provider pods of %s/%s to stop: %w", namespace, name, err)
 	}
 	return nil
+}
+
+func migrateHelmFieldOwnership(ctx context.Context, cl client.Client, deployment *appsv1.Deployment) error {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		key := client.ObjectKeyFromObject(deployment)
+		if err := cl.Get(ctx, key, deployment); err != nil {
+			return err
+		}
+		patch, err := csaupgrade.UpgradeManagedFieldsPatch(
+			deployment,
+			sets.New("helm"),
+			"helm",
+		)
+		if err != nil {
+			return err
+		}
+		if len(patch) == 0 {
+			return nil
+		}
+		return cl.Patch(ctx, deployment, client.RawPatch(types.JSONPatchType, patch), client.FieldOwner("helm"))
+	})
 }
 
 // HoldDataPlaneUpdates turns off updateStrategy.autoUpdateDataPlane on the

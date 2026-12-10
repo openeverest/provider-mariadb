@@ -26,6 +26,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -40,7 +41,20 @@ const providerNamespace = "everest-system"
 
 type patchOptionRecorder struct {
 	client.Client
-	fieldManager string
+	fieldManager  string
+	patchTypes    []types.PatchType
+	patchData     [][]byte
+	managedFields []metav1.ManagedFieldsEntry
+}
+
+func (r *patchOptionRecorder) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if err := r.Client.Get(ctx, key, obj, opts...); err != nil {
+		return err
+	}
+	if r.managedFields != nil {
+		obj.SetManagedFields(r.managedFields)
+	}
+	return nil
 }
 
 func (r *patchOptionRecorder) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
@@ -49,6 +63,15 @@ func (r *patchOptionRecorder) Patch(ctx context.Context, obj client.Object, patc
 		opt.ApplyToPatch(options)
 	}
 	r.fieldManager = options.FieldManager
+	r.patchTypes = append(r.patchTypes, patch.Type())
+	data, err := patch.Data(obj)
+	if err != nil {
+		return err
+	}
+	r.patchData = append(r.patchData, data)
+	if patch.Type() == types.JSONPatchType {
+		return nil
+	}
 	return r.Client.Patch(ctx, obj, patch, opts...)
 }
 
@@ -276,15 +299,26 @@ func TestStopProvider(t *testing.T) {
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "provider-mariadb-1", Namespace: providerNamespace, Labels: labels}}
 	otherPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "operator-1", Namespace: providerNamespace}}
 
-	t.Run("scales the Deployment to zero", func(t *testing.T) {
+	t.Run("scales the Deployment to zero without changing Helm ownership", func(t *testing.T) {
+		managedDeployment := deployment()
+		managedFields := []metav1.ManagedFieldsEntry{{
+			Manager:    "helm",
+			Operation:  metav1.ManagedFieldsOperationUpdate,
+			APIVersion: "apps/v1",
+			FieldsType: "FieldsV1",
+			FieldsV1:   &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:replicas":{}}}`)},
+		}}
 		cl := &patchOptionRecorder{
-			Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(deployment(), otherPod).Build(),
+			Client:        fake.NewClientBuilder().WithScheme(scheme).WithObjects(managedDeployment, otherPod).Build(),
+			managedFields: managedFields,
 		}
 		require.NoError(t, StopProvider(context.Background(), cl, providerNamespace, "provider-mariadb", time.Second))
 		assert.Equal(t, "helm", cl.fieldManager)
+		assert.Equal(t, []types.PatchType{types.MergePatchType, types.JSONPatchType}, cl.patchTypes)
 		got := &appsv1.Deployment{}
 		require.NoError(t, cl.Get(context.Background(), client.ObjectKey{Namespace: providerNamespace, Name: "provider-mariadb"}, got))
 		assert.Equal(t, int32(0), ptr.Deref(got.Spec.Replicas, 1))
+		assert.Contains(t, string(cl.patchData[1]), `"operation":"Apply"`)
 	})
 	t.Run("waits for the provider pods", func(t *testing.T) {
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(deployment(), pod).Build()
