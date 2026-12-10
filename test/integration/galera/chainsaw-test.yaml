@@ -127,10 +127,19 @@ spec:
               set -eu
               rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
+              old_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 -o jsonpath='{.metadata.uid}')
               kubectl -n "$NAMESPACE" delete pod test-galera-2 --wait=false
+              while current_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 \
+                -o jsonpath='{.metadata.uid}' 2>/dev/null) && [ "$current_uid" = "$old_uid" ]; do
+                sleep 1
+              done
               kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \
                 "INSERT INTO everest.galera_probe VALUES (2);"
+              until current_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 \
+                -o jsonpath='{.metadata.uid}' 2>/dev/null) && [ "$current_uid" != "$old_uid" ]; do
+                sleep 1
+              done
               kubectl -n "$NAMESPACE" wait pod/test-galera-2 --for=condition=Ready --timeout=10m
               for i in 0 1 2; do
                 rows=$(kubectl -n "$NAMESPACE" exec "test-galera-$i" -c mariadb -- \
