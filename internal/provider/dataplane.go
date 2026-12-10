@@ -188,7 +188,9 @@ func StopProvider(ctx context.Context, cl client.Client, namespace, name string,
 	}
 	if ptr.Deref(deployment.Spec.Replicas, 1) != 0 {
 		patch := client.RawPatch(client.Merge.Type(), []byte(`{"spec":{"replicas":0}}`))
-		if err := cl.Patch(ctx, deployment, patch); err != nil {
+		// Helm uses server-side apply for upgrades. Keep the existing Deployment
+		// manager on replicas so Helm can restore them after this pre-upgrade hook.
+		if err := cl.Patch(ctx, deployment, patch, client.FieldOwner("helm")); err != nil {
 			return fmt.Errorf("scale down the provider Deployment %s/%s: %w", namespace, name, err)
 		}
 	}

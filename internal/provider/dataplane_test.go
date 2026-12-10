@@ -38,6 +38,20 @@ import (
 
 const providerNamespace = "everest-system"
 
+type patchOptionRecorder struct {
+	client.Client
+	fieldManager string
+}
+
+func (r *patchOptionRecorder) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+	options := &client.PatchOptions{}
+	for _, opt := range opts {
+		opt.ApplyToPatch(options)
+	}
+	r.fieldManager = options.FieldManager
+	return r.Client.Patch(ctx, obj, patch, opts...)
+}
+
 func withProviderNamespace(t *testing.T) {
 	t.Helper()
 	orig := currentNamespace
@@ -263,8 +277,11 @@ func TestStopProvider(t *testing.T) {
 	otherPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "operator-1", Namespace: providerNamespace}}
 
 	t.Run("scales the Deployment to zero", func(t *testing.T) {
-		cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(deployment(), otherPod).Build()
+		cl := &patchOptionRecorder{
+			Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(deployment(), otherPod).Build(),
+		}
 		require.NoError(t, StopProvider(context.Background(), cl, providerNamespace, "provider-mariadb", time.Second))
+		assert.Equal(t, "helm", cl.fieldManager)
 		got := &appsv1.Deployment{}
 		require.NoError(t, cl.Get(context.Background(), client.ObjectKey{Namespace: providerNamespace, Name: "provider-mariadb"}, got))
 		assert.Equal(t, int32(0), ptr.Deref(got.Spec.Replicas, 1))
