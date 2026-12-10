@@ -393,10 +393,6 @@ printf '%s' "$OPENEVEREST_INSTANCE_UID" > "$marker"
 			{Name: "RESTORE_CREDENTIALS_MARKER", Value: restoreCredentialsMarker},
 			{Name: "OPENEVEREST_INSTANCE_UID", Value: string(in.UID)},
 		},
-		VolumeMounts: []mariadbv1alpha1.VolumeMount{{
-			Name:      "storage",
-			MountPath: "/var/lib/mysql",
-		}},
 	}
 }
 
