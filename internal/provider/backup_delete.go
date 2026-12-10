@@ -117,10 +117,10 @@ func backupObjectKeys(
 		if !ok || objectType != backupType || inBinlogDir(object.key) {
 			continue
 		}
-		if startedAt != nil && objectTime.Before(startedAt.Time.Add(-backupObjectTimeTolerance)) {
+		if startedAt != nil && objectTime.Before(startedAt.Add(-backupObjectTimeTolerance)) {
 			continue
 		}
-		if completedAt != nil && objectTime.After(completedAt.Time.Add(backupObjectTimeTolerance)) {
+		if completedAt != nil && objectTime.After(completedAt.Add(backupObjectTimeTolerance)) {
 			continue
 		}
 		keys = append(keys, object.key)
