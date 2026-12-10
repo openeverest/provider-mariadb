@@ -375,8 +375,13 @@ spec:
               [ "$promoted" = 1 ]
 
               kubectl -n "$NAMESPACE" wait pod/"$old" --for=condition=Ready --timeout=8m
-              readonly=$(kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
-                env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT @@read_only;")
+              readonly=0
+              for attempt in $(seq 1 30); do
+                readonly=$(kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
+                  env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT @@read_only;" 2>/dev/null || true)
+                [ "$readonly" = 1 ] && break
+                sleep 10
+              done
               test "$readonly" = 1
               for pod in test-replication-0 test-replication-1 test-replication-2; do
                 for check in $(seq 1 18); do
