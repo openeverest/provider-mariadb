@@ -376,6 +376,18 @@ spec:
               kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \
                 "INSERT INTO everest.scale_probe (id) VALUES (5);"
+              survivor=""
+              for pod in test-replication-0 test-replication-1 test-replication-2; do
+                [ "$pod" != "$old" ] && survivor="$pod" && break
+              done
+              for attempt in $(seq 1 60); do
+                observed=$(kubectl -n "$NAMESPACE" exec "$survivor" -c mariadb -- \
+                  env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                  "SELECT COUNT(*) FROM everest.scale_probe WHERE id=5;" 2>/dev/null || true)
+                [ "$observed" = 1 ] && break
+                sleep 10
+              done
+              test "$observed" = 1
               kubectl -n "$NAMESPACE" delete pod "$old" --wait=false
 
               promoted=0
