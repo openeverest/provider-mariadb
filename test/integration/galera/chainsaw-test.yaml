@@ -142,6 +142,7 @@ spec:
     - name: scale-out
       timeouts:
         assert: 15m
+        exec: 15m
       try:
         - patch:
             file: 30-scale-out.yaml
@@ -161,6 +162,7 @@ spec:
     - name: scale-in
       timeouts:
         assert: 15m
+        exec: 15m
       try:
         - patch:
             file: 32-scale-in.yaml
