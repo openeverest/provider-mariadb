@@ -148,7 +148,7 @@ spec:
                 --type=merge -p '{"spec":{"version":"10.11"}}'
             check:
               ($error != null): true
-              (contains($stderr, 'downgrading MariaDB from 12.3 to 10.11 is not supported')): true
+              (contains($stderr, 'downgrading MariaDB from 11.8 to 10.11 is not supported')): true
         - assert:
             file: 12-assert.yaml
 
