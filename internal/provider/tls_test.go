@@ -17,11 +17,14 @@ package provider
 import (
 	"context"
 	"errors"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -167,6 +170,20 @@ func TestBuildConnectionDetailsIncludesTLSCA(t *testing.T) {
 	if details.Username != defaultInitialUser {
 		t.Fatalf("the application connection must keep the initial user, got %q", details.Username)
 	}
+}
+
+func TestBuildConnectionDetailsEscapesURIUserInfo(t *testing.T) {
+	objs := connectionSecrets("test")
+	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte(`p@ss:/?#[]`)
+	details, err := buildConnectionDetails(newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...), nil)
+	require.NoError(t, err)
+
+	parsed, err := url.Parse(details.URI)
+	require.NoError(t, err)
+	password, ok := parsed.User.Password()
+	require.True(t, ok)
+	assert.Equal(t, `p@ss:/?#[]`, password)
+	assert.Contains(t, details.URI, "%40")
 }
 
 func TestBuildConnectionDetailsWaitsForTLSCA(t *testing.T) {

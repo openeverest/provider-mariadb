@@ -17,6 +17,8 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -81,6 +83,10 @@ func SyncMariaDB(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Syncing MariaDB cluster", "cluster", c.Name())
 	defer l.Info("MariaDB cluster synced", "cluster", c.Name())
+
+	if err := ensureUserCredentials(c); err != nil {
+		return err
+	}
 
 	desired, err := desiredMariaDB(c)
 	if err != nil {
@@ -538,17 +544,20 @@ func buildConnectionDetails(c *controller.Context, mxs *mariadbv1alpha1.MaxScale
 		additionalProperties[adminCAKey] = ca
 	}
 
+	uri := url.URL{
+		Scheme: "mysql",
+		User:   url.UserPassword(username, password),
+		Host:   net.JoinHostPort(host, port),
+		Path:   "/" + defaultInitialDatabase,
+	}
 	return controller.ConnectionDetails{
-		Type:     "mysql",
-		Provider: common.ProviderName,
-		Host:     host,
-		Port:     port,
-		Username: username,
-		Password: password,
-		URI: fmt.Sprintf(
-			"mysql://%s:%s@%s:%s/%s",
-			username, password, host, port, defaultInitialDatabase,
-		),
+		Type:                 "mysql",
+		Provider:             common.ProviderName,
+		Host:                 host,
+		Port:                 port,
+		Username:             username,
+		Password:             password,
+		URI:                  uri.String(),
 		AdditionalProperties: additionalProperties,
 	}, nil
 }
@@ -626,6 +635,9 @@ func CleanupMariaDB(c *controller.Context) error {
 			return fmt.Errorf("delete MariaDB PVCs: %w", err)
 		}
 		for _, name := range []string{userSecretName(c.Name()), rootSecretName(c.Name())} {
+			if ref := c.Instance().Spec.UserSecretRef; ref != nil && ref.Name == name {
+				continue
+			}
 			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
 				Name:      name,
 				Namespace: c.Namespace(),

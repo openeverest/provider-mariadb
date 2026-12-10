@@ -378,3 +378,67 @@ spec:
                 "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'retained_pvc_marker'")
               echo "retained_pvc_marker databases: $found"
               test "$found" = 1
+
+    - name: supplied-user-credentials
+      timeouts:
+        assert: 8m
+        exec: 3m
+      try:
+        - apply:
+            file: 90-user-credentials.yaml
+        - apply:
+            file: 91-user-secret-instance.yaml
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: user-secret-instance
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              supplied=$(kubectl -n "$NAMESPACE" get secret mariadb-user-credentials \
+                -o jsonpath='{.data.password}' | base64 -d)
+              published=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.password}' | base64 -d)
+              root=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.admin-password}' | base64 -d)
+              uri=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.uri}' | base64 -d)
+              test "$published" = "$supplied"
+              test "$root" = "$(kubectl -n "$NAMESPACE" get secret mariadb-user-credentials \
+                -o jsonpath='{.data.root-password}' | base64 -d)"
+              case "$uri" in
+                *'%40'*) ;;
+                *) echo "connection URI did not escape reserved userinfo characters: $uri" >&2; exit 1 ;;
+              esac
+              kubectl -n "$NAMESPACE" run mariadb-user-secret-check \
+                --rm -i --restart=Never --image=mariadb:12.3 \
+                --env=DB_HOST="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.host}' | base64 -d)" \
+                --env=DB_PORT="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.port}' | base64 -d)" \
+                --env=DB_USER="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.username}' | base64 -d)" \
+                --env=MYSQL_PWD="$supplied" \
+                --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT 1"'
+
+    - name: delete-user-secret-instance
+      try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: user-secret-instance
+        - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
+            name: user-secret-instance
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" get secret mariadb-user-credentials
+              ! kubectl -n "$NAMESPACE" get secret everest-secrets-user-secret-instance

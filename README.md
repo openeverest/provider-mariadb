@@ -228,6 +228,12 @@ kubectl get instance my-instance -o jsonpath='{.status.connectionSecretRef.name}
 The credentials (host, port, username, password, uri) live in the connection
 Secret named by `.status.connectionSecretRef.name`.
 
+Set `spec.userSecretRef.name` to seed the initial application password instead
+of generating one. The referenced Secret must use the provider's `user`
+definition and contain `password`; `root-password` is optional. The reference is
+immutable, and the provider leaves the user-supplied Secret untouched when the
+Instance is deleted.
+
 The same Secret also carries an admin connection for tools that need
 server-level privileges, such as migrations that set up replication:
 
