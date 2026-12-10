@@ -148,9 +148,79 @@ spec:
                 --type=merge -p '{"spec":{"version":"10.11"}}'
             check:
               ($error != null): true
-              (contains($stderr, 'downgrading MariaDB from 12.3 to 10.11 is not supported')): true
+              (contains($stderr, 'downgrading MariaDB from 11.8 to 10.11 is not supported')): true
         - assert:
             file: 12-assert.yaml
+
+    # Expansion is exercised when the test cluster's default StorageClass
+    # supports it. CI verifies the no-op path on non-expandable local storage;
+    # LKE runs the real expansion path.
+    - name: storage-expansion
+      timeouts:
+        exec: 12m
+      try:
+        - script:
+            content: |
+              set -eu
+              storage_class=$(kubectl -n "$NAMESPACE" get pvc storage-test-instance-0 \
+                -o jsonpath='{.spec.storageClassName}')
+              expandable=$(kubectl get storageclass "$storage_class" \
+                -o jsonpath='{.allowVolumeExpansion}')
+              if [ "$expandable" != "true" ]; then
+                echo "StorageClass $storage_class does not support expansion; no-op"
+                exit 0
+              fi
+              current=$(kubectl -n "$NAMESPACE" get pvc storage-test-instance-0 \
+                -o jsonpath='{.status.capacity.storage}')
+              case "$current" in
+                *Gi) target="$(( ${current%Gi} + 1 ))Gi" ;;
+                *) echo "unsupported PVC capacity format $current" >&2; exit 1 ;;
+              esac
+              kubectl -n "$NAMESPACE" patch instance test-instance --type=merge \
+                -p "{\"spec\":{\"components\":{\"engine\":{\"storage\":{\"size\":\"$target\"}}}}}"
+              for attempt in $(seq 1 72); do
+                capacity=$(kubectl -n "$NAMESPACE" get pvc storage-test-instance-0 \
+                  -o jsonpath='{.status.capacity.storage}')
+                ready=$(kubectl -n "$NAMESPACE" get instance test-instance \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+                echo "PVC capacity=$capacity InstanceReady=$ready"
+                if [ "$capacity" = "$target" ] && [ "$ready" = "True" ]; then exit 0; fi
+                sleep 10
+              done
+              exit 1
+
+    - name: engine-upgrade
+      timeouts:
+        exec: 20m
+      try:
+        - script:
+            content: |
+              set -eu
+              old_uid=$(kubectl -n "$NAMESPACE" get pod test-instance-0 \
+                -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" patch instance test-instance --type=merge \
+                -p '{"spec":{"version":"12.3"}}'
+              for attempt in $(seq 1 120); do
+                uid=$(kubectl -n "$NAMESPACE" get pod test-instance-0 \
+                  -o jsonpath='{.metadata.uid}' 2>/dev/null || true)
+                ready=$(kubectl -n "$NAMESPACE" get instance test-instance \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                image=$(kubectl -n "$NAMESPACE" get mariadb test-instance \
+                  -o jsonpath='{.spec.image}' 2>/dev/null || true)
+                if [ -n "$uid" ] && [ "$uid" != "$old_uid" ] && [ "$ready" = "True" ] &&
+                  [ "$image" = "mariadb:12.3" ]; then
+                  break
+                fi
+                sleep 10
+              done
+              test "$uid" != "$old_uid"
+              test "$ready" = "True"
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              version=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT VERSION();")
+              echo "MariaDB version: $version"
+              printf '%s' "$version" | grep -q '^12\.3\.'
 
     - name: delete-instance
       try:

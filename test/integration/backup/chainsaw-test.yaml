@@ -256,8 +256,188 @@ spec:
                   }
                 }'
 
+    # The same logical Backup can also restore in place into its source
+    # Instance. Mutate the source first so success proves the dump was replayed.
+    - name: logical-inplace-restore
+      timeouts:
+        assert: 10m
+        exec: 3m
+      try:
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "DELETE FROM everest.restore_probe; INSERT INTO everest.restore_probe VALUES (99);"
+        - apply:
+            file: 75-inplace-restore.yaml
+        - assert:
+            resource:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Restore
+              metadata:
+                name: logical-inplace
+              status:
+                state: Succeeded
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              value=$(kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                "SELECT id FROM everest.restore_probe;")
+              test "$value" = 42
+
+    # Delete removes only this backup's S3 object; Retain removes the CR while
+    # preserving the data. Both backups share the same storage directory.
+    - name: backup-data-deletion-policy
+      timeouts:
+        exec: 10m
+      try:
+        - script:
+            content: |
+              set -eu
+              path=$(kubectl -n "$NAMESPACE" get backup physical-backup \
+                -o jsonpath='{.status.path}')
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups --prefix "$path/" --output json)
+              physical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/physicalbackup-"))] | length')
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$physical" = 1
+              test "$logical" = 1
+        - delete:
+            ref:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Backup
+              name: physical-backup
+        - wait:
+            apiVersion: backup.openeverest.io/v1alpha1
+            kind: Backup
+            name: physical-backup
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              path=$(kubectl -n "$NAMESPACE" get backup logical-backup \
+                -o jsonpath='{.status.path}')
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups --prefix "$path/" --output json)
+              physical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/physicalbackup-"))] | length')
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$physical" = 0
+              test "$logical" = 1
+              kubectl -n "$NAMESPACE" patch backup logical-backup \
+                --type=merge -p '{"spec":{"deletionPolicy":"Retain"}}'
+        - delete:
+            ref:
+              apiVersion: backup.openeverest.io/v1alpha1
+              kind: Backup
+              name: logical-backup
+        - wait:
+            apiVersion: backup.openeverest.io/v1alpha1
+            kind: Backup
+            name: logical-backup
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              listing=$("$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                s3api list-objects-v2 --bucket backups \
+                --prefix "backups/$NAMESPACE/physical-source/" --output json)
+              logical=$(printf '%s' "$listing" | jq '[.Contents[]?.Key | select(contains("/backup."))] | length')
+              test "$logical" = 1
+
+    # Scheduled runs are mirrored as Backup CRs. Once retention prunes the
+    # object, the stale CR must disappear as well; every remaining record is
+    # still backed by an object and can seed a new Instance.
+    - name: scheduled-mirror-retention
+      timeouts:
+        assert: 12m
+        exec: 10m
+      try:
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" patch instance physical-source --type=json \
+                -p '[{"op":"add","path":"/spec/backup/storages/0/schedules","value":[{
+                  "name":"minute",
+                  "enabled":true,
+                  "cron":"*/1 * * * *",
+                  "retention":{"type":"count","count":1},
+                  "parameters":{"type":"logical"}
+                }]}]'
+              deadline=$(( $(date +%s) + 600 ))
+              while :; do
+                runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                  jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded" and .metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"])] | length')
+                [ "$runs" -ge 2 ] && break
+                [ "$(date +%s)" -lt "$deadline" ] || {
+                  echo "scheduled backup records did not become annotated" >&2
+                  exit 1
+                }
+                sleep 15
+              done
+              sleep 150
+              runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded")]')
+              count=$(printf '%s' "$runs" | jq 'length')
+              echo "retained scheduled Backup CRs: $count"
+              [ "$count" -ge 1 ] && [ "$count" -le 3 ]
+              printf '%s' "$runs" |
+                jq -r '.[] | [.metadata.name, .metadata.annotations["backup.provider-mariadb.openeverest.io/object-key"]] | @tsv' |
+                while IFS="$(printf '\t')" read -r name key; do
+                  test -n "$key"
+                  if "$PROVIDER_ROOT_PATH/test/integration/backup/s3.sh" \
+                    s3api head-object --bucket backups --key "$key" >/dev/null 2>&1; then
+                    continue
+                  fi
+                  kubectl -n "$NAMESPACE" wait backup "$name" --for=delete --timeout=2m
+                done
+              runs=$(kubectl -n "$NAMESPACE" get backups -o json |
+                jq '[.items[] | select(.spec.scheduleName == "minute" and .status.state == "Succeeded")]')
+              latest=$(printf '%s' "$runs" |
+                jq -r 'sort_by(.metadata.creationTimestamp) | last.metadata.name')
+              test -n "$latest"
+              sed "s/__BACKUP__/$latest/" \
+                "$PROVIDER_ROOT_PATH/test/integration/backup/70-scheduled-restored.yaml" |
+                kubectl -n "$NAMESPACE" apply -f -
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: scheduled-restored
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+                (conditions[?type == 'DataSourceReady'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              value=$(kubectl -n "$NAMESPACE" run scheduled-restore-check \
+                --rm -i --restart=Never --image=mariadb:12.3 \
+                --env=DB_HOST="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.host}' | base64 -d)" \
+                --env=DB_PORT="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.port}' | base64 -d)" \
+                --env=DB_USER="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.username}' | base64 -d)" \
+                --env=MYSQL_PWD="$(kubectl -n "$NAMESPACE" get secret scheduled-restored-conn -o jsonpath='{.data.password}' | base64 -d)" \
+                --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT id FROM everest.restore_probe WHERE id=42"')
+              echo "scheduled restored marker: $value"
+              printf '%s\n' "$value" | grep -qx 42
+
     - name: delete-instances
       try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: scheduled-restored
         - delete:
             ref:
               apiVersion: core.openeverest.io/v1alpha1
@@ -271,6 +451,13 @@ spec:
         - wait:
             apiVersion: k8s.mariadb.com/v1alpha1
             kind: MariaDB
+            name: physical-source
+            timeout: 3m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
             name: physical-source
             timeout: 3m
             for:

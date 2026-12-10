@@ -179,6 +179,28 @@ func TestSyncPITRCreatesResources(t *testing.T) {
 	assert.Equal(t, "true", base.Labels[pitrBaseLabel])
 }
 
+func TestSyncPITRUsesInstanceUIDInStoragePath(t *testing.T) {
+	in := pitrInstance(string(definition.TopologyTypeReplication),
+		pitrStorage("s3", true, physicalSchedule("daily")))
+	in.UID = "new-incarnation"
+	c := newPITRContext(t, in, mariadbCR(), s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	require.NoError(t, SyncPITR(c))
+
+	pitr := &mariadbv1alpha1.PointInTimeRecovery{}
+	require.NoError(t, c.Get(pitr, pitrCRName("db")))
+	require.NotNil(t, pitr.Spec.PointInTimeRecoveryStorage.S3)
+	assert.Equal(t,
+		"team/backups/ns/db/new-incarnation/s3/binlog",
+		pitr.Spec.PointInTimeRecoveryStorage.S3.Prefix)
+	base := &mariadbv1alpha1.PhysicalBackup{}
+	require.NoError(t, c.Get(base, pitrBaseBackupName("db")))
+	require.NotNil(t, base.Spec.Storage.S3)
+	assert.Equal(t,
+		"team/backups/ns/db/new-incarnation/s3",
+		base.Spec.Storage.S3.Prefix)
+}
+
 func TestSyncPITRHoldsStorage(t *testing.T) {
 	in := pitrInstance(string(definition.TopologyTypeReplication),
 		pitrStorage("s3", true, physicalSchedule("daily")))

@@ -29,6 +29,9 @@ _IMG_TAG  = $(lastword $(subst :, ,$(IMG)))
 # k3d cluster name (must match dev/k3d_config.yaml metadata.name)
 K3D_CLUSTER_NAME ?= provider-mariadb-test
 
+# Released provider chart to use as the source for the upgrade suite.
+PREVIOUS_PROVIDER_VERSION ?= 0.3.1
+
 # controller-gen version
 CONTROLLER_TOOLS_VERSION ?= v0.18.0
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen-$(CONTROLLER_TOOLS_VERSION)
@@ -219,6 +222,11 @@ test-integration-import: ## Run backup import (disaster recovery) integration te
 .PHONY: test-integration-reinstall
 test-integration-reinstall: ## Run the uninstall/reinstall integration test (uninstalls and reinstalls the provider chart).
 	. ./test/vars.sh && chainsaw test --config ./test/integration/.chainsaw.yaml ./test/integration/reinstall
+
+.PHONY: test-integration-upgrade
+test-integration-upgrade: ## Upgrade from PREVIOUS_PROVIDER_VERSION and verify live Instances survive.
+	PREVIOUS_PROVIDER_VERSION="$(PREVIOUS_PROVIDER_VERSION)" . ./test/vars.sh && \
+	chainsaw test --config ./test/integration/.chainsaw.yaml ./test/integration/upgrade
 
 .PHONY: load-image
 load-image: ## Import the provider image (IMG) into the k3d cluster.

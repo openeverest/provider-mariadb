@@ -251,8 +251,25 @@ spec:
                 [ "$ok" = 1 ] || { echo "${pod}: expected rows 42,43, got '${out}'"; exit 1; }
               done
 
-    - name: delete-instances
+    # A new Instance with the same name gets a new UID and therefore a new
+    # storage path. The old prefix stays untouched, while the new incarnation
+    # starts from a clean PITR stream and becomes archivable.
+    - name: same-name-incarnation
+      timeouts:
+        assert: 25m
+        exec: 5m
       try:
+        - script:
+            content: |
+              set -eu
+              state="/tmp/pitr-incarnation-$NAMESPACE"
+              mkdir -p "$state"
+              kubectl -n "$NAMESPACE" get instance pitr-source \
+                -o jsonpath='{.metadata.uid}' > "$state/old-uid"
+              kubectl -n "$NAMESPACE" get pointintimerecovery pitr-source-pitr \
+                -o jsonpath='{.spec.storage.s3.prefix}' > "$state/old-prefix"
+              test -s "$state/old-uid"
+              test -s "$state/old-prefix"
         - delete:
             ref:
               apiVersion: core.openeverest.io/v1alpha1
@@ -264,9 +281,67 @@ spec:
               kind: Instance
               name: pitr-source
         - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
+            name: pitr-source
+            timeout: 3m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: PointInTimeRecovery
+            name: pitr-source-pitr
+            timeout: 3m
+            for:
+              deletion: {}
+        - apply:
+            file: 20-source-instance.yaml
+        - assert:
+            file: 21-assert.yaml
+        - assert:
+            file: 30-assert.yaml
+        - script:
+            content: |
+              set -eu
+              state="/tmp/pitr-incarnation-$NAMESPACE"
+              new_uid=$(kubectl -n "$NAMESPACE" get instance pitr-source -o jsonpath='{.metadata.uid}')
+              new_prefix=$(kubectl -n "$NAMESPACE" get pointintimerecovery pitr-source-pitr \
+                -o jsonpath='{.spec.storage.s3.prefix}')
+              old_uid=$(cat "$state/old-uid")
+              old_prefix=$(cat "$state/old-prefix")
+              echo "old UID/prefix: $old_uid $old_prefix"
+              echo "new UID/prefix: $new_uid $new_prefix"
+              test "$new_uid" != "$old_uid"
+              test "$new_prefix" != "$old_prefix"
+              printf '%s' "$new_prefix" | grep -q "$new_uid"
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-pitr-source-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              primary=$(kubectl -n "$NAMESPACE" get pod -l 'k8s.mariadb.com/role=primary' \
+                -o jsonpath='{.items[0].metadata.name}')
+              kubectl -n "$NAMESPACE" exec "$primary" -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "CREATE TABLE IF NOT EXISTS everest.incarnation_probe (id INT PRIMARY KEY); INSERT INTO everest.incarnation_probe VALUES (1) ON DUPLICATE KEY UPDATE id=id; FLUSH BINARY LOGS;"
+        - assert:
+            file: 40-assert.yaml
+
+    - name: delete-instances
+      try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: pitr-source
+        - wait:
             apiVersion: k8s.mariadb.com/v1alpha1
             kind: MariaDB
             name: pitr-source
+            timeout: 3m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: PointInTimeRecovery
+            name: pitr-source-pitr
             timeout: 3m
             for:
               deletion: {}

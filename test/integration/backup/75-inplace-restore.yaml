@@ -1,0 +1,12 @@
+apiVersion: backup.openeverest.io/v1alpha1
+kind: Restore
+metadata:
+  name: logical-inplace
+spec:
+  instanceRef:
+    name: physical-source
+  dataSource:
+    type: Backup
+    backup:
+      backupRef:
+        name: logical-backup

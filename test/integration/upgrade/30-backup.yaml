@@ -1,0 +1,15 @@
+apiVersion: backup.openeverest.io/v1alpha1
+kind: Backup
+metadata:
+  name: upgrade-backup
+spec:
+  origin:
+    type: Instance
+    instanceRef:
+      name: upgrade-standalone
+  classRef:
+    name: mariadb
+  storageRef:
+    name: upgrade-s3
+  parameters:
+    type: logical

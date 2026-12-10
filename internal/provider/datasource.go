@@ -90,6 +90,16 @@ func resolveBackupBootstrapFrom(
 		return nil, "", controller.WaitFor(
 			fmt.Sprintf("Waiting for source Backup %q to succeed", sourceBackup.Name))
 	}
+	available, err := backupDataAvailable(c, sourceBackup)
+	if err != nil {
+		return nil, "", err
+	}
+	if !available {
+		return nil, "", &controller.DataSourceConfigError{
+			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Message: fmt.Sprintf("source Backup %q data no longer exists in storage", sourceBackup.Name),
+		}
+	}
 
 	sourceInstance := backupSourceInstance(sourceBackup)
 	// Logical and physical backups share the location; the operator only

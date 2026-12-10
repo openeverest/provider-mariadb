@@ -25,6 +25,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -315,6 +316,128 @@ func TestSyncBackupScheduledRunReadsJob(t *testing.T) {
 	// No new operator Backup is created for a scheduled run.
 	err = c.Get(&mariadbv1alpha1.Backup{}, mirrored.Name)
 	assert.True(t, controller.IsNotFound(err))
+}
+
+func TestSyncBackupScheduledRunRecordsObject(t *testing.T) {
+	started := metav1.NewTime(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	completed := metav1.NewTime(started.Add(30 * time.Second))
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "mdb-sched-abc-28900000",
+			Namespace:         "ns",
+			CreationTimestamp: started,
+		},
+		Status: batchv1.JobStatus{
+			StartTime:      &started,
+			CompletionTime: &completed,
+			Conditions: []batchv1.JobCondition{{
+				Type:   batchv1.JobComplete,
+				Status: corev1.ConditionTrue,
+			}},
+		},
+	}
+	mirrored := &backupv1alpha1.Backup{
+		ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: "ns"},
+		Spec: backupv1alpha1.BackupSpec{
+			Origin: backupv1alpha1.BackupOrigin{
+				Type:        backupv1alpha1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+			},
+			ClassRef:     commonv1alpha1.ObjectRef{Name: "mariadb"},
+			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ScheduleName: "daily",
+		},
+		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+	}
+	key := dbStoragePath + "/backup.2026-12-09T12:00:15Z.sql"
+	withBackupDataClient(t, key)
+	c := newContextForInstance(t, testInstance(), job, mirrored,
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	_, err := (&MariaDBProvider{}).SyncBackup(c, mirrored)
+	require.NoError(t, err)
+	assert.Equal(t, key, mirrored.Annotations[backupObjectKeyAnnotation])
+
+	stored := &backupv1alpha1.Backup{}
+	require.NoError(t, c.Get(stored, mirrored.Name))
+	assert.Equal(t, key, stored.Annotations[backupObjectKeyAnnotation])
+}
+
+func TestPruneMirroredScheduledBackups(t *testing.T) {
+	schedule := corev1alpha1.InstanceBackupSchedule{
+		Name: "daily",
+		Cron: "0 0 * * *",
+		Retention: &corev1alpha1.BackupScheduleRetention{
+			Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+			Duration: "1d",
+		},
+	}
+	backup := &backupv1alpha1.Backup{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "old-run",
+			Namespace: "ns",
+			Annotations: map[string]string{
+				backupObjectKeyAnnotation: dbStoragePath + "/backup.2026-12-01T00:00:00Z.sql",
+			},
+		},
+		Spec: backupv1alpha1.BackupSpec{
+			Origin: backupv1alpha1.BackupOrigin{
+				Type:        backupv1alpha1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+			},
+			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ScheduleName: "daily",
+		},
+		Status: backupv1alpha1.BackupStatus{
+			CompletedAt: ptr.To(metav1.NewTime(time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC))),
+		},
+	}
+	fake := withBackupDataClient(t)
+	fake.missingKeys[backup.Annotations[backupObjectKeyAnnotation]] = true
+	instance := instanceWithSchedule(schedule, "s3")
+	c := newContextForInstance(t, instance, backup,
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	require.NoError(t, pruneMirroredScheduledBackups(
+		c, time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)))
+	assert.True(t, controller.IsNotFound(c.Get(&backupv1alpha1.Backup{}, backup.Name)))
+}
+
+func TestPruneMirroredScheduledBackupsKeepsAvailableData(t *testing.T) {
+	schedule := corev1alpha1.InstanceBackupSchedule{
+		Name: "daily",
+		Cron: "0 0 * * *",
+		Retention: &corev1alpha1.BackupScheduleRetention{
+			Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+			Duration: "1d",
+		},
+	}
+	key := dbStoragePath + "/backup.2026-12-01T00:00:00Z.sql"
+	backup := &backupv1alpha1.Backup{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "old-run",
+			Namespace:   "ns",
+			Annotations: map[string]string{backupObjectKeyAnnotation: key},
+		},
+		Spec: backupv1alpha1.BackupSpec{
+			Origin: backupv1alpha1.BackupOrigin{
+				Type:        backupv1alpha1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+			},
+			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ScheduleName: "daily",
+		},
+		Status: backupv1alpha1.BackupStatus{
+			CompletedAt: ptr.To(metav1.NewTime(time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC))),
+		},
+	}
+	withBackupDataClient(t)
+	c := newContextForInstance(t, instanceWithSchedule(schedule, "s3"), backup,
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	require.NoError(t, pruneMirroredScheduledBackups(
+		c, time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)))
+	assert.NoError(t, c.Get(&backupv1alpha1.Backup{}, backup.Name))
 }
 
 func TestCleanupBackupScheduledRunIsNoop(t *testing.T) {

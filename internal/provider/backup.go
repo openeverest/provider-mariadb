@@ -20,8 +20,9 @@ import (
 	"path"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"k8s.io/apimachinery/pkg/api/meta"
+	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -352,6 +353,16 @@ func (p *MariaDBProvider) SyncRestore(
 			Message: "Waiting for source Backup to succeed",
 		}, nil
 	}
+	available, err := backupDataAvailable(c, sourceBackup)
+	if err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	}
+	if !available {
+		return controller.RestoreExecutionStatus{
+			State:   backupv1alpha1.RestoreStateFailed,
+			Message: fmt.Sprintf("Source Backup %q data no longer exists in storage", sourceBackup.Name),
+		}, nil
+	}
 
 	// SyncBackup names the operator Backup after the Backup CR, so the same
 	// name resolves the source; prefer the recorded ref when present.
@@ -391,10 +402,8 @@ func (p *MariaDBProvider) SyncRestore(
 	return out, nil
 }
 
-// CleanupBackup deletes the operator Backup CR. The mariadb-operator does not
-// purge S3 objects on Backup deletion (retention is time-based via
-// maxRetention), so DeletionPolicy=Delete removes only the CR; the underlying
-// data is left to the storage's retention policy.
+// CleanupBackup honors the Backup's deletion policy, then deletes the operator
+// Backup CR. The operator does not purge S3 objects on CR deletion.
 func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
 	// Scheduled runs own no operator resources: the run Job is owned by the
 	// operator CronJob and its data is governed by the schedule's retention.
@@ -415,6 +424,28 @@ func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1a
 	}
 	if err != nil {
 		return false, fmt.Errorf("get MariaDB backup for cleanup: %w", err)
+	}
+	var completedAt *metav1.Time
+	complete := meta.FindStatusCondition(opBackup.Status.Conditions, mariadbv1alpha1.ConditionTypeComplete)
+	if complete != nil {
+		completedAt = &complete.LastTransitionTime
+	}
+	if completedAt != nil {
+		startedAt := &opBackup.CreationTimestamp
+		job := &batchv1.Job{}
+		if err := c.Get(job, opBackup.Name); err == nil {
+			if job.Status.StartTime != nil {
+				startedAt = job.Status.StartTime
+			}
+			if job.Status.CompletionTime != nil {
+				completedAt = job.Status.CompletionTime
+			}
+		} else if !apierrors.IsNotFound(err) {
+			return false, fmt.Errorf("get MariaDB backup Job: %w", err)
+		}
+		if err := purgeBackupData(c, backup, backupTypeLogical, startedAt, completedAt); err != nil {
+			return false, err
+		}
 	}
 	if opBackup.DeletionTimestamp.IsZero() {
 		if err := c.Delete(opBackup); err != nil {

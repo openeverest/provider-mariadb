@@ -105,6 +105,144 @@ spec:
                   }
                 }'
 
+    - name: seed-data
+      try:
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "CREATE TABLE everest.galera_probe (id INT PRIMARY KEY); INSERT INTO everest.galera_probe VALUES (1);"
+
+    # Losing one member must not interrupt quorum. A write while that pod is down
+    # must reach it after the StatefulSet replaces it.
+    - name: single-node-loss
+      timeouts:
+        exec: 15m
+      try:
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              old_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 -o jsonpath='{.metadata.uid}')
+              kubectl -n "$NAMESPACE" delete pod test-galera-2 --wait=false
+              while current_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 \
+                -o jsonpath='{.metadata.uid}' 2>/dev/null) && [ "$current_uid" = "$old_uid" ]; do
+                sleep 1
+              done
+              kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "INSERT INTO everest.galera_probe VALUES (2);"
+              until current_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 \
+                -o jsonpath='{.metadata.uid}' 2>/dev/null) && [ "$current_uid" != "$old_uid" ]; do
+                sleep 1
+              done
+              kubectl -n "$NAMESPACE" wait pod/test-galera-2 --for=condition=Ready --timeout=10m
+              for i in 0 1 2; do
+                rows=$(kubectl -n "$NAMESPACE" exec "test-galera-$i" -c mariadb -- \
+                  env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                  "SELECT GROUP_CONCAT(id ORDER BY id) FROM everest.galera_probe;")
+                test "$rows" = "1,2"
+              done
+
+    - name: scale-out
+      timeouts:
+        assert: 15m
+        exec: 15m
+      try:
+        - patch:
+            file: 30-scale-out.yaml
+        - script:
+            content: |
+              set -eu
+              for attempt in $(seq 1 90); do
+                count=$(kubectl -n "$NAMESPACE" get pods -l 'app.kubernetes.io/instance=test-galera' \
+                  -o json | jq '[.items[] | select(.metadata.name | startswith("test-galera-"))] | length')
+                ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+                [ "$count" = 5 ] && [ "$ready" = "True" ] && exit 0
+                sleep 10
+              done
+              exit 1
+
+    - name: scale-in
+      timeouts:
+        assert: 15m
+        exec: 15m
+      try:
+        - patch:
+            file: 32-scale-in.yaml
+        - script:
+            content: |
+              set -eu
+              for attempt in $(seq 1 90); do
+                count=$(kubectl -n "$NAMESPACE" get pods -l 'app.kubernetes.io/instance=test-galera' \
+                  -o json | jq '[.items[] | select(.metadata.name | startswith("test-galera-"))] | length')
+                ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+                [ "$count" = 3 ] && [ "$ready" = "True" ] && exit 0
+                sleep 10
+              done
+              exit 1
+
+    # A complete outage requires the documented force-bootstrap procedure.
+    # Exercise it directly so the runbook stays executable and data-safe.
+    - name: full-cluster-recovery
+      timeouts:
+        exec: 20m
+      try:
+        - script:
+            content: |
+              set -eu
+              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
+                env MYSQL_PWD="$rootpw" mariadb -u root -e \
+                "INSERT INTO everest.galera_probe VALUES (3);"
+              kubectl -n "$NAMESPACE" delete pod test-galera-0 test-galera-1 test-galera-2 --wait=false
+              for attempt in $(seq 1 60); do
+                count=$(kubectl -n "$NAMESPACE" get pods \
+                  -o json | jq '[.items[] | select(.metadata.name | startswith("test-galera-"))] | length')
+                [ "$count" = 3 ] && break
+                sleep 5
+              done
+              test "$count" = 3
+              bootstrap=""
+              for attempt in $(seq 1 60); do
+                ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                [ "$ready" = "True" ] && break
+                bootstrap=$(kubectl -n "$NAMESPACE" get mariadb test-galera -o json |
+                  jq -r '.status.galeraRecovery.recovered // {} |
+                    to_entries | sort_by(.value.seqno) | last.key // empty')
+                [ -n "$bootstrap" ] && break
+                sleep 10
+              done
+              if [ "$ready" != "True" ]; then
+                test -n "$bootstrap"
+                echo "forcing recovery from $bootstrap (highest recovered seqno)"
+                kubectl -n "$NAMESPACE" patch mariadb test-galera --type=merge \
+                  -p "{\"spec\":{\"galera\":{\"recovery\":{\"forceClusterBootstrapInPod\":\"$bootstrap\"}}}}"
+              fi
+              for attempt in $(seq 1 90); do
+                ready=$(kubectl -n "$NAMESPACE" get instance test-galera \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                [ "$ready" = "True" ] && break
+                sleep 10
+              done
+              test "$ready" = "True"
+              kubectl -n "$NAMESPACE" patch mariadb test-galera --type=merge \
+                -p '{"spec":{"galera":{"recovery":{"forceClusterBootstrapInPod":null}}}}'
+              for i in 0 1 2; do
+                rows=$(kubectl -n "$NAMESPACE" exec "test-galera-$i" -c mariadb -- \
+                  env MYSQL_PWD="$rootpw" mariadb -u root -Nse \
+                  "SELECT GROUP_CONCAT(id ORDER BY id) FROM everest.galera_probe;")
+                test "$rows" = "1,2,3"
+              done
+
     - name: delete-instance
       try:
         - delete:

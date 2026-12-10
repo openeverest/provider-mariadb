@@ -236,7 +236,10 @@ func SyncScheduledBackups(c *controller.Context) error {
 	if err := pruneScheduledBackups(c, desiredLogical); err != nil {
 		return err
 	}
-	return pruneScheduledPhysicalBackups(c, desiredPhysical)
+	if err := pruneScheduledPhysicalBackups(c, desiredPhysical); err != nil {
+		return err
+	}
+	return pruneMirroredScheduledBackups(c, time.Now())
 }
 
 func reconcileScheduledBackup(
@@ -342,8 +345,8 @@ func (p *MariaDBProvider) Mirror(_ context.Context, _ client.Client, obj client.
 		return nil, nil
 	}
 	spec := backupv1alpha1.BackupSpec{
-		Origin:       backupv1alpha1.BackupOrigin{
-			Type: backupv1alpha1.BackupOriginTypeInstance,
+		Origin: backupv1alpha1.BackupOrigin{
+			Type:        backupv1alpha1.BackupOriginTypeInstance,
 			InstanceRef: &commonv1alpha1.ObjectRef{Name: instanceName},
 		},
 		ClassRef:     commonv1alpha1.ObjectRef{Name: className},
@@ -393,7 +396,110 @@ func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (con
 		Kind:  "Job",
 		Name:  job.Name,
 	}
+	if exec.State == backupv1alpha1.BackupStateSucceeded && backup.Status.Path != "" {
+		if err := recordScheduledBackupObject(c, backup, job); err != nil {
+			return controller.BackupExecutionStatus{}, err
+		}
+	}
 	return exec, nil
+}
+
+func recordScheduledBackupObject(
+	c *controller.Context,
+	backup *backupv1alpha1.Backup,
+	job *batchv1.Job,
+) error {
+	if backup.Annotations[backupObjectKeyAnnotation] != "" {
+		return nil
+	}
+	params, err := parseBackupParams(rawParameters(backup.Spec.Parameters))
+	if err != nil {
+		return err
+	}
+	backupType := backupTypeLogical
+	if isPhysical(params) {
+		backupType = backupTypePhysical
+	}
+	startedAt := job.Status.StartTime
+	if startedAt == nil {
+		startedAt = &job.CreationTimestamp
+	}
+	completedAt := job.Status.CompletionTime
+	keys, _, _, err := backupDataKeys(c, backup, backupType, startedAt, completedAt)
+	if err != nil {
+		return err
+	}
+	switch len(keys) {
+	case 0:
+		return controller.WaitFor("Waiting for scheduled backup object to become visible")
+	case 1:
+	default:
+		return fmt.Errorf("scheduled backup %q matches %d objects; refusing ambiguous record", backup.Name, len(keys))
+	}
+
+	updated := backup.DeepCopy()
+	if updated.Annotations == nil {
+		updated.Annotations = map[string]string{}
+	}
+	updated.Annotations[backupObjectKeyAnnotation] = keys[0]
+	if err := c.Client().Patch(c.Context(), updated, client.MergeFrom(backup)); err != nil {
+		return fmt.Errorf("record scheduled backup object %q: %w", keys[0], err)
+	}
+	latest := &backupv1alpha1.Backup{}
+	if err := c.Get(latest, backup.Name); err != nil {
+		return fmt.Errorf("refresh scheduled Backup %q after object annotation: %w", backup.Name, err)
+	}
+	*backup = *latest
+	return nil
+}
+
+func pruneMirroredScheduledBackups(c *controller.Context, now time.Time) error {
+	config := c.Instance().Spec.Backup
+	if config == nil || !config.Enabled {
+		return nil
+	}
+	retention := make(map[string]time.Duration)
+	for i := range config.Storages {
+		storage := &config.Storages[i]
+		for j := range storage.Schedules {
+			schedule := &storage.Schedules[j]
+			value, err := deriveMaxRetention(schedule.Cron, schedule.Retention)
+			if err != nil {
+				return err
+			}
+			retention[storage.StorageRef.Name+"\x00"+schedule.Name] = value.Duration
+		}
+	}
+
+	backups := &backupv1alpha1.BackupList{}
+	if err := c.List(backups, client.InNamespace(c.Namespace())); err != nil {
+		return fmt.Errorf("list mirrored Backups: %w", err)
+	}
+	for i := range backups.Items {
+		backup := &backups.Items[i]
+		if backup.Spec.ScheduleName == "" ||
+			backup.Spec.Origin.InstanceRef == nil ||
+			backup.Spec.Origin.InstanceRef.Name != c.Name() ||
+			!backup.DeletionTimestamp.IsZero() {
+			continue
+		}
+		window, ok := retention[backup.Spec.StorageRef.Name+"\x00"+backup.Spec.ScheduleName]
+		if !ok || backup.Status.CompletedAt == nil ||
+			now.Before(backup.Status.CompletedAt.Add(window)) {
+			continue
+		}
+		available, err := backupDataAvailable(c, backup)
+		if err != nil {
+			return err
+		}
+		if available {
+			continue
+		}
+		if err := c.Delete(backup); err != nil {
+			return fmt.Errorf("delete mirrored Backup %q after retention: %w", backup.Name, err)
+		}
+	}
+	return nil
 }
 
 // mapJobState translates a run Job's conditions into a BackupExecutionStatus.
@@ -419,4 +525,3 @@ func mapJobState(job *batchv1.Job) controller.BackupExecutionStatus {
 	}
 	return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStateRunning}
 }
-

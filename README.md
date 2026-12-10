@@ -1,9 +1,10 @@
 # MariaDB Provider
 
 > [!WARNING]
-> **Pre-alpha.** OpenEverest v2 and this provider are under active development. CRD schemas,
-> chart values and defaults change frequently, including in breaking ways, and there is no
-> supported upgrade path between versions yet. Not for production use.
+> **Pre-alpha.** OpenEverest v2 and this provider are under active development. CRD schemas
+> and defaults are not stable yet, and the current release line is not production-approved.
+> The immediately previous provider release is nevertheless an upgrade source that CI tests
+> before changes land.
 
 <!-- Remove the pre-alpha banner and the status badge at v2 GA. -->
 
@@ -112,6 +113,28 @@ Upgrade and uninstall:
 helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.3.1
 helm uninstall provider-mariadb --namespace everest-system
 ```
+
+### Upgrade compatibility policy
+
+Once a provider chart is released, the next release must upgrade in place from it
+without recreating `Instance` objects, MariaDB workloads, connection Secrets,
+backups or PITR streams. The compatibility suite installs the previous
+released chart, provisions standalone, Galera and replication/MaxScale
+Instances, then upgrades to the PR chart and verifies:
+
+- database and operator object identities stay unchanged;
+- database Pods are not restarted;
+- connection Secret data stays unchanged;
+- existing data and the PITR recovery window remain available;
+- a Backup taken by the previous provider version still restores.
+
+Before GA, the supported source is the immediately previous released provider
+version (`0.3.1` for the current line); arbitrary release skipping is not
+guaranteed. The `Instance` shape, topology and component parameters, BackupClass
+parameters and connection Secret keys must not change incompatibly within a
+supported upgrade path. A breaking change needs an admission-time migration
+message or a provider-side conversion, a release note, and an updated upgrade
+suite before it can merge.
 
 Uninstalling the chart does **not** delete running `Instance` resources, their
 databases or their data. The mariadb-operator CRDs carry
@@ -800,6 +823,10 @@ pre-upgrade check blocks upgrades from clusters still behind it.
 ```bash
 kubectl logs -n everest-system deploy/provider-mariadb -f
 ```
+
+For Galera recovery, planned replication switchover, reconciliation suspend
+and logical/physical/PITR restore procedures, see
+[docs/operations.md](docs/operations.md).
 
 | Symptom | Where to look |
 |---|---|
