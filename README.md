@@ -143,6 +143,14 @@ databases or their data. The mariadb-operator CRDs carry
 reinstalling the chart with the same release name and namespace picks them up
 again. `helm upgrade` updates the CRDs.
 
+Deleting an `Instance` uses `spec.deletionPolicy`. The default `Cascade` removes
+its MariaDB data PVCs and provider-generated root/application password Secrets,
+so recreating the same name starts with empty data and new credentials. `Orphan`
+keeps those PVCs and Secrets so the data can be intentionally recovered or
+reattached. User-supplied Secrets are never provider-owned. A physical backup
+restore does not depend on the source credential Secrets: the restored server's
+account passwords are reset to the new Instance's credentials before it starts.
+
 To remove everything, delete the `Instance` resources first, then the chart,
 then the CRDs:
 

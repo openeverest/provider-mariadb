@@ -47,6 +47,9 @@ const (
 	// userPasswordSecretKey is the key in the initial user's password Secret.
 	userPasswordSecretKey = "password"
 
+	restoreCredentialsInitContainer = "reset-restore-credentials"
+	restoreCredentialsMarker        = "/var/lib/mysql/.openeverest-restore-credentials"
+
 	// defaultInitialDatabase is the initial database created on the cluster.
 	defaultInitialDatabase = "everest"
 
@@ -103,11 +106,13 @@ func SyncMariaDB(c *controller.Context) error {
 				return err
 			}
 		} else if bootstrap != nil {
-			// The backup embeds the source's credentials; copy them so the
-			// operator does not generate mismatched passwords that would fail
-			// the probes and crash-loop the restored Pods.
-			if err := ensureRestoreCredentials(c, sourceInstance); err != nil {
-				return err
+			// Physical restores reset the accounts before MariaDB starts.
+			// Logical restores replay mysql.global_priv and need the source
+			// credentials.
+			if bootstrap.BackupContentType != mariadbv1alpha1.BackupContentTypePhysical {
+				if err := ensureRestoreCredentials(c, sourceInstance); err != nil {
+					return err
+				}
 			}
 		}
 		desired.Spec.BootstrapFrom = bootstrap
@@ -122,6 +127,13 @@ func SyncMariaDB(c *controller.Context) error {
 		desired.Spec.Storage.StorageClassName = existing.Spec.Storage.StorageClassName
 		approveAdditionalNames(c, existing, desired)
 		desired.Spec.UpdateStrategy.AutoUpdateDataPlane = ptr.To(approveDataPlaneUpdate(c, existing))
+	}
+	if desired.Spec.BootstrapFrom != nil &&
+		desired.Spec.BootstrapFrom.BackupContentType == mariadbv1alpha1.BackupContentTypePhysical {
+		desired.Spec.InitContainers = append(
+			desired.Spec.InitContainers,
+			physicalRestoreCredentialReset(desired.Spec.Image, c.Instance()),
+		)
 	}
 
 	obj, err := toApplyObject(c, desired)
@@ -310,6 +322,81 @@ func generatedSecretKeyRef(name, key string) mariadbv1alpha1.GeneratedSecretKeyR
 			Key:                  key,
 		},
 		Generate: true,
+	}
+}
+
+func physicalRestoreCredentialReset(image string, in *corev1alpha1.Instance) mariadbv1alpha1.Container {
+	return mariadbv1alpha1.Container{
+		Name:            restoreCredentialsInitContainer,
+		Image:           image,
+		ImagePullPolicy: corev1.PullIfNotPresent,
+		Command:         []string{"/bin/sh", "-eu", "-c"},
+		Args: []string{`
+marker="${RESTORE_CREDENTIALS_MARKER}"
+if [ "$(cat "$marker" 2>/dev/null || true)" = "$OPENEVEREST_INSTANCE_UID" ]; then
+	exit 0
+fi
+
+root_hex=$(printf '%s' "$MARIADB_ROOT_PASSWORD" | od -An -tx1 | tr -d ' \n')
+user_hex=$(printf '%s' "$MARIADB_USER_PASSWORD" | od -An -tx1 | tr -d ' \n')
+socket=/tmp/openeverest-restore.sock
+pidfile=/tmp/openeverest-restore.pid
+
+mariadbd \
+	--datadir=/var/lib/mysql \
+	--socket="$socket" \
+	--pid-file="$pidfile" \
+	--skip-networking \
+	--skip-grant-tables \
+	--skip-log-bin \
+	--user=mysql &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+attempt=0
+until mariadb --protocol=socket --socket="$socket" -uroot -Nse "SELECT 1" >/dev/null 2>&1; do
+	attempt=$((attempt + 1))
+	if [ "$attempt" -ge 120 ]; then
+		echo "MariaDB did not start for credential reset" >&2
+		exit 1
+	fi
+	sleep 1
+done
+
+mariadb --protocol=socket --socket="$socket" -uroot <<SQL
+FLUSH PRIVILEGES;
+SET PASSWORD FOR 'root'@'localhost' = PASSWORD(CONVERT(UNHEX('$root_hex') USING utf8mb4));
+SET PASSWORD FOR 'root'@'%' = PASSWORD(CONVERT(UNHEX('$root_hex') USING utf8mb4));
+SET PASSWORD FOR 'everest'@'%' = PASSWORD(CONVERT(UNHEX('$user_hex') USING utf8mb4));
+SHUTDOWN;
+SQL
+
+wait "$server_pid"
+trap - EXIT
+printf '%s' "$OPENEVEREST_INSTANCE_UID" > "$marker"
+`},
+		Env: []mariadbv1alpha1.EnvVar{
+			{
+				Name: "MARIADB_ROOT_PASSWORD",
+				ValueFrom: &mariadbv1alpha1.EnvVarSource{SecretKeyRef: &mariadbv1alpha1.SecretKeySelector{
+					LocalObjectReference: mariadbv1alpha1.LocalObjectReference{Name: rootSecretName(in.Name)},
+					Key:                  rootPasswordSecretKey,
+				}},
+			},
+			{
+				Name: "MARIADB_USER_PASSWORD",
+				ValueFrom: &mariadbv1alpha1.EnvVarSource{SecretKeyRef: &mariadbv1alpha1.SecretKeySelector{
+					LocalObjectReference: mariadbv1alpha1.LocalObjectReference{Name: userSecretName(in.Name)},
+					Key:                  userPasswordSecretKey,
+				}},
+			},
+			{Name: "RESTORE_CREDENTIALS_MARKER", Value: restoreCredentialsMarker},
+			{Name: "OPENEVEREST_INSTANCE_UID", Value: string(in.UID)},
+		},
+		VolumeMounts: []mariadbv1alpha1.VolumeMount{{
+			Name:      "storage",
+			MountPath: "/var/lib/mysql",
+		}},
 	}
 }
 
@@ -540,6 +627,15 @@ func CleanupMariaDB(c *controller.Context) error {
 		if err := c.Client().DeleteAllOf(c.Context(), &corev1.PersistentVolumeClaim{},
 			client.InNamespace(c.Namespace()), client.MatchingLabels(mariadbPodLabels(c.Name()))); err != nil {
 			return fmt.Errorf("delete MariaDB PVCs: %w", err)
+		}
+		for _, name := range []string{userSecretName(c.Name()), rootSecretName(c.Name())} {
+			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: c.Namespace(),
+			}}
+			if err := c.Client().Delete(c.Context(), secret); client.IgnoreNotFound(err) != nil {
+				return fmt.Errorf("delete MariaDB credential Secret %q: %w", name, err)
+			}
 		}
 	}
 
