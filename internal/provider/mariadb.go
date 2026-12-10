@@ -337,8 +337,8 @@ if [ "$(cat "$marker" 2>/dev/null || true)" = "$OPENEVEREST_INSTANCE_UID" ]; the
 	exit 0
 fi
 
-root_hex=$(printf '%s' "$MARIADB_ROOT_PASSWORD" | od -An -tx1 | tr -d ' \n')
-user_hex=$(printf '%s' "$MARIADB_USER_PASSWORD" | od -An -tx1 | tr -d ' \n')
+root_sql=$(printf '%s' "$MARIADB_ROOT_PASSWORD" | sed "s/'/''/g")
+user_sql=$(printf '%s' "$MARIADB_USER_PASSWORD" | sed "s/'/''/g")
 socket=/tmp/openeverest-restore.sock
 pidfile=/tmp/openeverest-restore.pid
 
@@ -364,10 +364,11 @@ until mariadb --protocol=socket --socket="$socket" -uroot -Nse "SELECT 1" >/dev/
 done
 
 mariadb --protocol=socket --socket="$socket" -uroot <<SQL
+SET sql_mode='NO_BACKSLASH_ESCAPES';
 FLUSH PRIVILEGES;
-SET PASSWORD FOR 'root'@'localhost' = PASSWORD(CONVERT(UNHEX('$root_hex') USING utf8mb4));
-SET PASSWORD FOR 'root'@'%' = PASSWORD(CONVERT(UNHEX('$root_hex') USING utf8mb4));
-SET PASSWORD FOR 'everest'@'%' = PASSWORD(CONVERT(UNHEX('$user_hex') USING utf8mb4));
+ALTER USER 'root'@'localhost' IDENTIFIED BY '$root_sql';
+ALTER USER 'root'@'%' IDENTIFIED BY '$root_sql';
+ALTER USER 'everest'@'%' IDENTIFIED BY '$user_sql';
 SHUTDOWN;
 SQL
 
