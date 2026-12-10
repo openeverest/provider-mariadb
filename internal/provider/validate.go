@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -132,9 +133,15 @@ func validateUserSecretReference(c *controller.Context) (field.ErrorList, error)
 	}
 	if password, ok := secretValue(secret, userPasswordSecretKey); !ok || len(password) == 0 {
 		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("missing non-empty %q", userPasswordSecretKey))}, nil
+	} else if reason := unsafeBootstrapPassword(password); reason != "" {
+		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q %s", userPasswordSecretKey, reason))}, nil
 	}
 	if password, ok := secretValue(secret, rootPasswordSecretKey); ok && len(password) == 0 {
 		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q cannot be empty when set", rootPasswordSecretKey))}, nil
+	} else if ok {
+		if reason := unsafeBootstrapPassword(password); reason != "" {
+			return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q %s", rootPasswordSecretKey, reason))}, nil
+		}
 	}
 
 	ds := c.Instance().Spec.DataSource
@@ -174,6 +181,16 @@ func validateUserSecretReference(c *controller.Context) (field.ErrorList, error)
 			fmt.Sprintf("has unknown origin type %q", backup.Spec.Origin.Type),
 		)}, nil
 	}
+}
+
+func unsafeBootstrapPassword(password []byte) string {
+	if strings.IndexFunc(string(password), unicode.IsControl) >= 0 {
+		return "contains a control character unsupported by the MariaDB operator's SQL bootstrap"
+	}
+	if strings.ContainsAny(string(password), "'\\") {
+		return "contains a quote or backslash unsupported by the MariaDB operator's SQL bootstrap"
+	}
+	return ""
 }
 
 // validateEngine checks the engine's node count, storage size, Service and scheduling.

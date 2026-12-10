@@ -33,7 +33,7 @@ func TestEnsureUserCredentials(t *testing.T) {
 	source := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "supplied", Namespace: "default"},
 		Data: map[string][]byte{
-			userPasswordSecretKey: []byte(`p@ss:/?#[]'`),
+			userPasswordSecretKey: []byte(`p@ss:/?#[]`),
 			rootPasswordSecretKey: []byte("root-password"),
 		},
 	}
@@ -125,6 +125,17 @@ func TestValidateUserSecretReference(t *testing.T) {
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
 		require.NotEmpty(t, errs)
+	})
+
+	t.Run("rejects SQL-unsafe application password", func(t *testing.T) {
+		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
+			userPasswordSecretKey: []byte(`pa'ss\word`),
+		}))
+		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		errs, err := validateUserSecretReference(h.Context)
+		require.NoError(t, err)
+		require.NotEmpty(t, errs)
+		assert.Contains(t, errs.ToAggregate().Error(), "SQL bootstrap")
 	})
 
 	t.Run("rejects supplied credentials for a logical live backup", func(t *testing.T) {
