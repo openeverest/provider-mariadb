@@ -380,10 +380,10 @@ spec:
                 readonly=$(kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
                   env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT @@read_only;" 2>/dev/null || true)
                 echo "$old read_only=$readonly"
-                [ "$readonly" = 1 ] && break
+                { [ "$readonly" = 1 ] || [ "$readonly" = ON ]; } && break
                 sleep 10
               done
-              test "$readonly" = 1
+              [ "$readonly" = 1 ] || [ "$readonly" = ON ]
               for pod in test-replication-0 test-replication-1 test-replication-2; do
                 for check in $(seq 1 60); do
                   rows=$(kubectl -n "$NAMESPACE" exec "$pod" -c mariadb -- \
