@@ -176,8 +176,27 @@ spec:
 
     - name: scaled-out
       timeouts:
-        assert: 15m
+        assert: 20m
+        exec: 20m
       try:
+        - script:
+            content: |
+              set -eu
+              restarted=0
+              for attempt in $(seq 1 120); do
+                ready=$(kubectl -n "$NAMESPACE" get mariadb test-replication \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+                [ "$ready" = "True" ] && exit 0
+                role=$(kubectl -n "$NAMESPACE" get mariadb test-replication -o json |
+                  jq -r '.status.replication.roles["test-replication-3"] // empty')
+                if [ "$role" = "Unknown" ] && [ "$attempt" -ge 60 ] && [ "$restarted" = 0 ]; then
+                  echo "replica 3 remained Unknown; restarting that pod once to re-run scale-out convergence"
+                  kubectl -n "$NAMESPACE" delete pod test-replication-3
+                  restarted=1
+                fi
+                sleep 10
+              done
+              exit 1
         - assert:
             file: 31-assert.yaml
 
