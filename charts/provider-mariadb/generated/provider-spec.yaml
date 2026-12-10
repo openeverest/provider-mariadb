@@ -163,6 +163,42 @@ spec:
       type: object
   release:
     version: 0.1.0
+  secrets:
+    user:
+      parametersSchema:
+        openAPIV3Schema:
+          description: UserSecretData describes the keys accepted in spec.userSecretRef.
+          properties:
+            password:
+              type: string
+            root-password:
+              type: string
+          required:
+            - password
+          type: object
+      uiSchema:
+        components:
+          password:
+            fieldParams:
+              helperText: Password for the initial everest user in the everest database.
+              label: Application password
+              type: password
+            path: password
+            uiType: text
+            validation:
+              required: true
+          rootPassword:
+            fieldParams:
+              helperText: Optional. Leave empty to generate the root password.
+              label: Root password
+              type: password
+            path: root-password
+            uiType: text
+        componentsOrder:
+          - password
+          - rootPassword
+        description: Credentials for the initial MariaDB application and root users.
+        label: Database credentials
   topologies:
     galera:
       components:
@@ -270,6 +306,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -303,6 +351,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -310,6 +359,20 @@ spec:
           label: Advanced configuration
         databaseVersion:
           components:
+            userSecret:
+              fieldParams:
+                definition: user
+                helperText: Leave empty to generate the credentials.
+                label: Database credentials
+                modes:
+                  edit:
+                    helperText: Set when the instance is created.
+                    readOnly: true
+              modes:
+                restore:
+                  uiType: hidden
+              path: spec.userSecretRef.name
+              uiType: secret
             version:
               fieldParams:
                 label: Database Version
@@ -543,6 +606,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -576,6 +651,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -583,6 +659,20 @@ spec:
           label: Advanced configuration
         databaseVersion:
           components:
+            userSecret:
+              fieldParams:
+                definition: user
+                helperText: Leave empty to generate the credentials.
+                label: Database credentials
+                modes:
+                  edit:
+                    helperText: Set when the instance is created.
+                    readOnly: true
+              modes:
+                restore:
+                  uiType: hidden
+              path: spec.userSecretRef.name
+              uiType: secret
             version:
               fieldParams:
                 label: Database Version
@@ -805,6 +895,18 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
+            deletionPolicy:
+              fieldParams:
+                defaultValue: Cascade
+                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
+                label: Data retention on deletion
+                options:
+                  - label: Delete data volumes
+                    value: Cascade
+                  - label: Keep data volumes
+                    value: Orphan
+              path: spec.deletionPolicy
+              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -838,6 +940,7 @@ spec:
               uiType: select
           componentsOrder:
             - storageClass
+            - deletionPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -845,6 +948,20 @@ spec:
           label: Advanced configuration
         databaseVersion:
           components:
+            userSecret:
+              fieldParams:
+                definition: user
+                helperText: Leave empty to generate the credentials.
+                label: Database credentials
+                modes:
+                  edit:
+                    helperText: Set when the instance is created.
+                    readOnly: true
+              modes:
+                restore:
+                  uiType: hidden
+              path: spec.userSecretRef.name
+              uiType: secret
             version:
               fieldParams:
                 label: Database Version

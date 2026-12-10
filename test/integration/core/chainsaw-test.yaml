@@ -4,7 +4,8 @@
 # Provisions a real single-node MariaDB through the bundled mariadb-operator,
 # waits for it to become Running, and verifies that a client can authenticate
 # with the credentials published in the connection Secret. Finally it tears the
-# Instance down and asserts the MariaDB CR is garbage-collected.
+# Instance down, asserts the MariaDB CR and its data PVC are deleted, and
+# re-creates the Instance under the same name on a fresh datadir.
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -222,6 +223,23 @@ spec:
               echo "MariaDB version: $version"
               printf '%s' "$version" | grep -q '^12\.3\.'
 
+    # Leave a marker in the datadir so the re-created Instance can prove it got a
+    # fresh one.
+    - name: write-marker
+      try:
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+                -o jsonpath='{.data.password}' | base64 -d)
+              kubectl -n "$NAMESPACE" create secret generic credential-snapshot \
+                --from-literal=root="$root" --from-literal=user="$user"
+              kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -e 'CREATE DATABASE pvc_marker'
+
+    # Deleting the Instance deletes its data PVC (#96).
     - name: delete-instance
       try:
         - delete:
@@ -243,3 +261,184 @@ spec:
             timeout: 3m
             for:
               deletion: {}
+        - wait:
+            apiVersion: v1
+            kind: PersistentVolumeClaim
+            name: storage-test-instance-0
+            timeout: 2m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: v1
+            kind: Secret
+            name: everest-secrets-test-instance
+            timeout: 2m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: v1
+            kind: Secret
+            name: everest-secrets-test-instance-root
+            timeout: 2m
+            for:
+              deletion: {}
+
+    # A same-name Instance starts on a new datadir: it becomes Ready and the
+    # marker is gone.
+    - name: recreate-instance
+      timeouts:
+        assert: 8m
+      try:
+        - apply:
+            file: 10-create-instance.yaml
+        - assert:
+            file: 11-assert.yaml
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              found=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -Nse \
+                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'pvc_marker'")
+              echo "pvc_marker databases: $found"
+              test "$found" = 0
+              old_root=$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
+                -o jsonpath='{.data.root}' | base64 -d)
+              old_user=$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
+                -o jsonpath='{.data.user}' | base64 -d)
+              new_user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+                -o jsonpath='{.data.password}' | base64 -d)
+              test "$root" != "$old_root"
+              test "$new_user" != "$old_user"
+
+    # Orphan keeps the data PVC and credentials. A later Instance with the same
+    # name can intentionally reconnect to the retained datadir.
+    - name: orphan-instance-data
+      timeouts:
+        assert: 8m
+      try:
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+                -o jsonpath='{.data.password}' | base64 -d)
+              kubectl -n "$NAMESPACE" create secret generic credential-snapshot \
+                --from-literal=root="$root" --from-literal=user="$user" \
+                --dry-run=client -o yaml | kubectl -n "$NAMESPACE" apply -f -
+              kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -e 'CREATE DATABASE retained_pvc_marker'
+              kubectl -n "$NAMESPACE" patch instances.core.openeverest.io test-instance \
+                --type=merge -p '{"spec":{"deletionPolicy":"Orphan"}}'
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: test-instance
+        - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
+            name: test-instance
+            timeout: 2m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: MariaDB
+            name: test-instance
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" get persistentvolumeclaim storage-test-instance-0
+              kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+                -o jsonpath='{.data.password}' | base64 -d)
+              test "$root" = "$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
+                -o jsonpath='{.data.root}' | base64 -d)"
+              test "$user" = "$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
+                -o jsonpath='{.data.user}' | base64 -d)"
+        - apply:
+            file: 10-create-instance.yaml
+        - assert:
+            file: 11-assert.yaml
+        - script:
+            content: |
+              set -eu
+              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+                -o jsonpath='{.data.root-password}' | base64 -d)
+              found=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
+                env MYSQL_PWD="$root" mariadb -uroot -Nse \
+                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'retained_pvc_marker'")
+              echo "retained_pvc_marker databases: $found"
+              test "$found" = 1
+
+    - name: supplied-user-credentials
+      timeouts:
+        assert: 8m
+        exec: 3m
+      try:
+        - apply:
+            file: 90-user-credentials.yaml
+        - apply:
+            file: 91-user-secret-instance.yaml
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: user-secret-instance
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              supplied=$(kubectl -n "$NAMESPACE" get secret mariadb-user-credentials \
+                -o jsonpath='{.data.password}' | base64 -d)
+              published=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.password}' | base64 -d)
+              root=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.admin-password}' | base64 -d)
+              uri=$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn \
+                -o jsonpath='{.data.uri}' | base64 -d)
+              test "$published" = "$supplied"
+              test "$root" = "$(kubectl -n "$NAMESPACE" get secret mariadb-user-credentials \
+                -o jsonpath='{.data.root-password}' | base64 -d)"
+              case "$uri" in
+                *'%40'*) ;;
+                *) echo "connection URI did not escape reserved userinfo characters: $uri" >&2; exit 1 ;;
+              esac
+              kubectl -n "$NAMESPACE" run mariadb-user-secret-check \
+                --rm -i --restart=Never --image=mariadb:12.3 \
+                --env=DB_HOST="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.host}' | base64 -d)" \
+                --env=DB_PORT="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.port}' | base64 -d)" \
+                --env=DB_USER="$(kubectl -n "$NAMESPACE" get secret user-secret-instance-conn -o jsonpath='{.data.username}' | base64 -d)" \
+                --env=MYSQL_PWD="$supplied" \
+                --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT 1"'
+
+    - name: delete-user-secret-instance
+      try:
+        - delete:
+            ref:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              name: user-secret-instance
+        - wait:
+            apiVersion: core.openeverest.io/v1alpha1
+            kind: Instance
+            name: user-secret-instance
+            timeout: 3m
+            for:
+              deletion: {}
+        - script:
+            content: |
+              set -eu
+              kubectl -n "$NAMESPACE" get secret mariadb-user-credentials
+              ! kubectl -n "$NAMESPACE" get secret everest-secrets-user-secret-instance

@@ -17,17 +17,21 @@ package provider
 import (
 	"context"
 	"errors"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
@@ -167,6 +171,30 @@ func TestBuildConnectionDetailsIncludesTLSCA(t *testing.T) {
 	if details.Username != defaultInitialUser {
 		t.Fatalf("the application connection must keep the initial user, got %q", details.Username)
 	}
+}
+
+func TestBuildConnectionDetailsEscapesURIUserInfo(t *testing.T) {
+	objs := connectionSecrets("test")
+	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte(`p@ss:/?#[]`)
+	c := newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...)
+	c.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+	details, err := buildConnectionDetails(c, nil)
+	require.NoError(t, err)
+
+	parsed, err := url.Parse(details.URI)
+	require.NoError(t, err)
+	password, ok := parsed.User.Password()
+	require.True(t, ok)
+	assert.Equal(t, `p@ss:/?#[]`, password)
+	assert.Contains(t, details.URI, "%40")
+}
+
+func TestBuildConnectionDetailsKeepsLegacyURI(t *testing.T) {
+	objs := connectionSecrets("test")
+	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte("safe-password")
+	details, err := buildConnectionDetails(newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "mysql://everest:safe-password@test.default.svc:3306/everest", details.URI)
 }
 
 func TestBuildConnectionDetailsWaitsForTLSCA(t *testing.T) {

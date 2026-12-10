@@ -143,6 +143,14 @@ databases or their data. The mariadb-operator CRDs carry
 reinstalling the chart with the same release name and namespace picks them up
 again. `helm upgrade` updates the CRDs.
 
+Deleting an `Instance` uses `spec.deletionPolicy`. The default `Cascade` removes
+its MariaDB data PVCs and provider-generated root/application password Secrets,
+so recreating the same name starts with empty data and new credentials. `Orphan`
+keeps those PVCs and Secrets so the data can be intentionally recovered or
+reattached. User-supplied Secrets are never provider-owned. A physical backup
+restore does not depend on the source credential Secrets: the restored server's
+account passwords are reset to the new Instance's credentials before it starts.
+
 To remove everything, delete the `Instance` resources first, then the chart,
 then the CRDs:
 
@@ -219,6 +227,12 @@ kubectl get instance my-instance -o jsonpath='{.status.connectionSecretRef.name}
 
 The credentials (host, port, username, password, uri) live in the connection
 Secret named by `.status.connectionSecretRef.name`.
+
+Set `spec.userSecretRef.name` to seed the initial application password instead
+of generating one. The referenced Secret must use the provider's `user`
+definition and contain `password`; `root-password` is optional. The reference is
+immutable, and the provider leaves the user-supplied Secret untouched when the
+Instance is deleted.
 
 The same Secret also carries an admin connection for tools that need
 server-level privileges, such as migrations that set up replication:

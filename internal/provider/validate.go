@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -76,6 +77,10 @@ func (p *MariaDBProvider) Validate(in controller.ValidationInput) controller.Val
 // ValidateReferences checks the bootstrap VolumeSnapshot, the certificate
 // Secret and the update against the deployed MariaDB.
 func (p *MariaDBProvider) ValidateReferences(c *controller.Context) (field.ErrorList, error) {
+	userErrs, err := validateUserSecretReference(c)
+	if err != nil {
+		return nil, err
+	}
 	mdb := &mariadbv1alpha1.MariaDB{}
 	if err := c.Get(mdb, c.Name()); err != nil {
 		if !apierrors.IsNotFound(err) {
@@ -86,7 +91,7 @@ func (p *MariaDBProvider) ValidateReferences(c *controller.Context) (field.Error
 			return nil, err
 		}
 		tlsErrs, err := validateDeployedTLS(c, nil)
-		return append(errs, tlsErrs...), err
+		return append(append(userErrs, errs...), tlsErrs...), err
 	}
 	errs, err := validateVolumeSnapshotReference(c, mdb)
 	if err != nil {
@@ -102,7 +107,90 @@ func (p *MariaDBProvider) ValidateReferences(c *controller.Context) (field.Error
 		return nil, fmt.Errorf("get provider spec: %w", err)
 	}
 
-	return append(errs, validateEngineChange(spec, c.Instance(), mariaDBEngineState(mdb))...), nil
+	errs = append(errs, validateEngineChange(spec, c.Instance(), mariaDBEngineState(mdb))...)
+	return append(userErrs, errs...), nil
+}
+
+func validateUserSecretReference(c *controller.Context) (field.ErrorList, error) {
+	ref := c.Instance().Spec.UserSecretRef
+	if ref == nil {
+		return nil, nil
+	}
+	path := field.NewPath("spec", "userSecretRef", "name")
+	secret := &corev1.Secret{}
+	if err := c.Get(secret, ref.Name); err != nil {
+		if apierrors.IsNotFound(err) {
+			return field.ErrorList{field.NotFound(path, ref.Name)}, nil
+		}
+		return nil, fmt.Errorf("get user credentials Secret %q: %w", ref.Name, err)
+	}
+	spec, err := c.ProviderSpec()
+	if err != nil {
+		return nil, fmt.Errorf("get provider spec: %w", err)
+	}
+	if err := controller.ValidateSecretSchema(secret, spec); err != nil {
+		return field.ErrorList{field.Invalid(path, ref.Name, err.Error())}, nil
+	}
+	if password, ok := secretValue(secret, userPasswordSecretKey); !ok || len(password) == 0 {
+		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("missing non-empty %q", userPasswordSecretKey))}, nil
+	} else if reason := unsafeBootstrapPassword(password); reason != "" {
+		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q %s", userPasswordSecretKey, reason))}, nil
+	}
+	if password, ok := secretValue(secret, rootPasswordSecretKey); ok && len(password) == 0 {
+		return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q cannot be empty when set", rootPasswordSecretKey))}, nil
+	} else if ok {
+		if reason := unsafeBootstrapPassword(password); reason != "" {
+			return field.ErrorList{field.Invalid(path, ref.Name, fmt.Sprintf("%q %s", rootPasswordSecretKey, reason))}, nil
+		}
+	}
+
+	ds := c.Instance().Spec.DataSource
+	if ds == nil || ds.Type != backupv1alpha1.DataSourceTypeBackup || ds.Backup == nil {
+		return nil, nil
+	}
+	backup := &backupv1alpha1.Backup{}
+	backupRef := ds.Backup.BackupRef.Name
+	backupPath := field.NewPath("spec", "dataSource", "backup", "backupRef", "name")
+	if err := c.Get(backup, backupRef); err != nil {
+		if apierrors.IsNotFound(err) {
+			return field.ErrorList{field.NotFound(backupPath, backupRef)}, nil
+		}
+		return nil, fmt.Errorf("get Backup %q: %w", backupRef, err)
+	}
+	params, err := parseBackupParams(rawParameters(backup.Spec.Parameters))
+	if err != nil {
+		return nil, err
+	}
+	if isPhysical(params) {
+		return nil, nil
+	}
+	switch backup.Spec.Origin.Type {
+	case backupv1alpha1.BackupOriginTypeInstance:
+		return field.ErrorList{field.Forbidden(field.NewPath("spec", "userSecretRef"),
+			"must not be set when restoring a logical backup of an Instance; the provider copies the source credentials",
+		)}, nil
+	case backupv1alpha1.BackupOriginTypeExternal:
+		if password, ok := secretValue(secret, rootPasswordSecretKey); !ok || len(password) == 0 {
+			return field.ErrorList{field.Invalid(path, ref.Name,
+				fmt.Sprintf("an external logical backup requires %q to match the source database", rootPasswordSecretKey),
+			)}, nil
+		}
+		return nil, nil
+	default:
+		return field.ErrorList{field.Invalid(backupPath, backupRef,
+			fmt.Sprintf("has unknown origin type %q", backup.Spec.Origin.Type),
+		)}, nil
+	}
+}
+
+func unsafeBootstrapPassword(password []byte) string {
+	if strings.IndexFunc(string(password), unicode.IsControl) >= 0 {
+		return "contains a control character unsupported by the MariaDB operator's SQL bootstrap"
+	}
+	if strings.ContainsAny(string(password), "'\\") {
+		return "contains a quote or backslash unsupported by the MariaDB operator's SQL bootstrap"
+	}
+	return ""
 }
 
 // validateEngine checks the engine's node count, storage size, Service and scheduling.

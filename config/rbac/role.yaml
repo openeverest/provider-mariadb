@@ -13,8 +13,14 @@ rules:
   - ""
   resources:
   - namespaces
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
   - persistentvolumeclaims
   verbs:
+  - deletecollection
   - get
 - apiGroups:
   - ""

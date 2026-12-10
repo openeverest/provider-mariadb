@@ -32,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
@@ -53,6 +54,7 @@ func newSyncHarness(t *testing.T, topology string, components map[string]corev1a
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
 	require.NoError(t, corev1alpha1.AddToScheme(scheme))
 	require.NoError(t, monitoringv1alpha1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
@@ -124,6 +126,38 @@ func TestSyncMariaDB_Repeatable(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{}
 	require.NoError(t, h.Get(mdb, h.Name()))
 	assert.Equal(t, int32(5), mdb.Spec.Replicas)
+}
+
+func TestSyncMariaDB_PhysicalRestoreResetsGeneratedCredentials(t *testing.T) {
+	source := physicalBackup("backup-1")
+	source.Namespace = "default"
+	source.Status.State = backupv1alpha1.BackupStateSucceeded
+	source.Status.Path = dbStoragePath
+	source.Status.CompletedAt = ptr.To(metav1.Now())
+	storage := s3BackupStorage("s3", "https://minio.example.com:9000")
+	storage.Namespace = "default"
+	credentials := s3Credentials()
+	credentials.Namespace = "default"
+	h := newSyncHarness(t, "", nil, source, storage, credentials)
+	h.Instance().Spec.DataSource = instanceSeededFrom("backup-1").Spec.DataSource
+
+	require.NoError(t, SyncMariaDB(h.Context))
+	require.NoError(t, SyncMariaDB(h.Context), "the reset init container stays declared on later reconciles")
+
+	mdb := &mariadbv1alpha1.MariaDB{}
+	require.NoError(t, h.Get(mdb, h.Name()))
+	require.NotNil(t, mdb.Spec.BootstrapFrom)
+	assert.Equal(t, mariadbv1alpha1.BackupContentTypePhysical, mdb.Spec.BootstrapFrom.BackupContentType)
+	require.Len(t, mdb.Spec.InitContainers, 1)
+	init := mdb.Spec.InitContainers[0]
+	assert.Equal(t, restoreCredentialsInitContainer, init.Name)
+	require.Len(t, init.Env, 4)
+	assert.Equal(t, userSecretName(h.Name()), init.Env[1].ValueFrom.SecretKeyRef.Name)
+	assert.Equal(t, rootSecretName(h.Name()), init.Env[0].ValueFrom.SecretKeyRef.Name)
+	assert.Equal(t, restoreCredentialsMarker, init.Env[2].Value)
+
+	assert.True(t, controller.IsNotFound(h.Get(&corev1.Secret{}, rootSecretName(h.Name()))),
+		"restoring does not require a source credential Secret to already exist")
 }
 
 func TestSyncMariaDB_StopsDeclaringMetricsWhenNoLongerRequired(t *testing.T) {
@@ -343,4 +377,87 @@ func TestHasLegacyUpdateManager(t *testing.T) {
 	assert.True(t, hasLegacyUpdateManager([]metav1.ManagedFieldsEntry{
 		{Manager: legacyFieldManager, Operation: metav1.ManagedFieldsOperationUpdate},
 	}))
+}
+
+func TestCleanupMariaDB_DeletesDataPVCs(t *testing.T) {
+	pvc := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
+		return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels}}
+	}
+	withRole := func(labels map[string]string, role string) map[string]string {
+		labels["pvc.k8s.mariadb.com/role"] = role
+		return labels
+	}
+	secret := func(name string) *corev1.Secret {
+		return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
+	}
+	h := newSyncHarness(t, "galera", nil,
+		&mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"}},
+		pvc("storage-test-0", withRole(mariadbPodLabels("test"), "storage")),
+		pvc("galera-test-0", withRole(mariadbPodLabels("test"), "config")),
+		pvc("storage-other-0", withRole(mariadbPodLabels("other"), "storage")),
+		pvc("test-maxscale-0", maxScalePodLabels(maxScaleName("test"))),
+		pvc("backup-staging", map[string]string{"app.kubernetes.io/instance": "test"}),
+		secret(userSecretName("test")),
+		secret(rootSecretName("test")),
+		secret(userSecretName("other")),
+	)
+
+	require.NoError(t, CleanupMariaDB(h.Context))
+
+	pvcs := &corev1.PersistentVolumeClaimList{}
+	require.NoError(t, h.List(pvcs))
+	var names []string
+	for _, p := range pvcs.Items {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"storage-other-0", "test-maxscale-0", "backup-staging"}, names,
+		"only the Instance's MariaDB PVCs are deleted")
+
+	exists, err := h.Exists(&mariadbv1alpha1.MariaDB{}, "test")
+	require.NoError(t, err)
+	assert.False(t, exists)
+
+	for _, name := range []string{userSecretName("test"), rootSecretName("test")} {
+		assert.False(t, secretExists(t, h, name), name)
+	}
+	assert.True(t, secretExists(t, h, userSecretName("other")))
+	require.NoError(t, CleanupMariaDB(h.Context), "a repeated cleanup must not fail")
+}
+
+func TestCleanupMariaDB_OrphanRetainsDataPVCs(t *testing.T) {
+	pvc := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
+		return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels}}
+	}
+	h := newSyncHarness(t, "galera", nil,
+		&mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"}},
+		pvc("storage-test-0", mariadbPodLabels("test")),
+		pvc("galera-test-0", mariadbPodLabels("test")),
+		pvc("storage-other-0", mariadbPodLabels("other")),
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: userSecretName("test"), Namespace: "default"}},
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: rootSecretName("test"), Namespace: "default"}},
+	)
+	h.Instance().Spec.DeletionPolicy = corev1alpha1.InstanceDeletionPolicyOrphan
+
+	require.NoError(t, CleanupMariaDB(h.Context))
+
+	pvcs := &corev1.PersistentVolumeClaimList{}
+	require.NoError(t, h.List(pvcs))
+	var names []string
+	for _, p := range pvcs.Items {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"storage-test-0", "galera-test-0", "storage-other-0"}, names)
+
+	exists, err := h.Exists(&mariadbv1alpha1.MariaDB{}, "test")
+	require.NoError(t, err)
+	assert.False(t, exists, "Orphan stops PVC cleanup, not engine cleanup")
+	assert.True(t, secretExists(t, h, userSecretName("test")))
+	assert.True(t, secretExists(t, h, rootSecretName("test")))
+}
+
+func secretExists(t *testing.T, h *syncHarness, name string) bool {
+	t.Helper()
+	exists, err := h.Exists(&corev1.Secret{}, name)
+	require.NoError(t, err)
+	return exists
 }

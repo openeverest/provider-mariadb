@@ -57,6 +57,20 @@ ui:
                 disabled: true
           validation:
             required: true
+        userSecret:
+          uiType: secret
+          path: spec.userSecretRef.name
+          fieldParams:
+            label: "Database credentials"
+            definition: user
+            helperText: "Leave empty to generate the credentials."
+            modes:
+              edit:
+                readOnly: true
+                helperText: "Set when the instance is created."
+          modes:
+            restore:
+              uiType: hidden
 
     resources:
       label: "Resources"
@@ -269,6 +283,18 @@ ui:
                 disabled: true
           dataSource:
             provider: storageClasses
+        deletionPolicy:
+          uiType: select
+          path: spec.deletionPolicy
+          fieldParams:
+            label: "Data retention on deletion"
+            helperText: "Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it."
+            defaultValue: "Cascade"
+            options:
+              - label: "Delete data volumes"
+                value: "Cascade"
+              - label: "Keep data volumes"
+                value: "Orphan"
         externalAccess:
           uiType: select
           path: spec.components.engine.service.serviceType
@@ -303,6 +329,7 @@ ui:
               widgetType: podSchedulingPolicy
       componentsOrder:
         - storageClass
+        - deletionPolicy
         - externalAccess
         - configuration
         - podSchedulingPolicy
