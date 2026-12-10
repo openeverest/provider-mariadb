@@ -194,9 +194,9 @@ spec:
               done
               exit 1
 
-    # Physical backups, and logical ones taken without ignoreGlobalPriv, carry
-    # the source's accounts. With the source gone, its passwords are supplied
-    # in the credentials Secrets of the Instances to be seeded.
+    # A logical restore still needs the accounts in the dump to stay usable.
+    # Physical and PITR restores reset the restored server to generated target
+    # credentials in the provider's init container, so they need no copy.
     - name: keep-credentials
       try:
         - script:
@@ -206,12 +206,10 @@ spec:
                 -o jsonpath='{.data.root-password}' | base64 -d)
               userpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-source \
                 -o jsonpath='{.data.password}' | base64 -d)
-              for target in import-logical import-physical import-pitr; do
-                kubectl -n "$NAMESPACE" create secret generic "everest-secrets-${target}-root" \
-                  --from-literal=root-password="$rootpw"
-                kubectl -n "$NAMESPACE" create secret generic "everest-secrets-${target}" \
-                  --from-literal=password="$userpw"
-              done
+              kubectl -n "$NAMESPACE" create secret generic everest-secrets-import-logical-root \
+                --from-literal=root-password="$rootpw"
+              kubectl -n "$NAMESPACE" create secret generic everest-secrets-import-logical \
+                --from-literal=password="$userpw"
 
     # Lose the source: the Instance, its Backups and its credentials. The files
     # stay in the storage.
@@ -231,12 +229,24 @@ spec:
             timeout: 5m
             for:
               deletion: {}
+        - wait:
+            apiVersion: v1
+            kind: Secret
+            name: everest-secrets-import-source
+            timeout: 2m
+            for:
+              deletion: {}
+        - wait:
+            apiVersion: v1
+            kind: Secret
+            name: everest-secrets-import-source-root
+            timeout: 2m
+            for:
+              deletion: {}
         - script:
             content: |
               set -eu
               kubectl -n "$NAMESPACE" delete backup --all --timeout=4m
-              kubectl -n "$NAMESPACE" delete secret everest-secrets-import-source \
-                everest-secrets-import-source-root --ignore-not-found
               # The operator objects are garbage collected after the Instance.
               for attempt in $(seq 1 24); do
                 left=$(kubectl -n "$NAMESPACE" get backup,pointintimerecovery,physicalbackup -o name)

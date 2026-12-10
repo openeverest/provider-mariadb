@@ -431,88 +431,6 @@ spec:
               echo "scheduled restored marker: $value"
               printf '%s\n' "$value" | grep -qx 42
 
-    # A physical backup remains usable after Cascade removes the source
-    # Instance and its generated credential Secrets.
-    - name: backup-survives-source-deletion
-      timeouts:
-        assert: 8m
-      try:
-        - apply:
-            file: 80-deleted-source-backup.yaml
-        - assert:
-            resource:
-              apiVersion: backup.openeverest.io/v1alpha1
-              kind: Backup
-              metadata:
-                name: deleted-source-backup
-              status:
-                state: Succeeded
-        - delete:
-            ref:
-              apiVersion: core.openeverest.io/v1alpha1
-              kind: Instance
-              name: physical-source
-        - wait:
-            apiVersion: k8s.mariadb.com/v1alpha1
-            kind: MariaDB
-            name: physical-source
-            timeout: 3m
-            for:
-              deletion: {}
-        - wait:
-            apiVersion: v1
-            kind: Secret
-            name: everest-secrets-physical-source
-            timeout: 2m
-            for:
-              deletion: {}
-        - wait:
-            apiVersion: v1
-            kind: Secret
-            name: everest-secrets-physical-source-root
-            timeout: 2m
-            for:
-              deletion: {}
-
-    - name: restore-after-source-deletion
-      timeouts:
-        assert: 8m
-        exec: 3m
-      try:
-        - apply:
-            file: 81-deleted-source-restored.yaml
-        - assert:
-            resource:
-              apiVersion: core.openeverest.io/v1alpha1
-              kind: Instance
-              metadata:
-                name: deleted-source-restored
-              status:
-                phase: Provisioned
-                (conditions[?type == 'Ready'].status | [0]): "True"
-                (conditions[?type == 'DataSourceReady'].status | [0]): "True"
-        - assert:
-            resource:
-              apiVersion: k8s.mariadb.com/v1alpha1
-              kind: MariaDB
-              metadata:
-                name: deleted-source-restored
-              spec:
-                bootstrapFrom:
-                  backupContentType: Physical
-        - script:
-            content: |
-              set -eu
-              value=$(kubectl -n "$NAMESPACE" run deleted-source-restore-check \
-                --rm -i --restart=Never --image=mariadb:12.3 \
-                --env=DB_HOST="$(kubectl -n "$NAMESPACE" get secret deleted-source-restored-conn -o jsonpath='{.data.host}' | base64 -d)" \
-                --env=DB_PORT="$(kubectl -n "$NAMESPACE" get secret deleted-source-restored-conn -o jsonpath='{.data.port}' | base64 -d)" \
-                --env=DB_USER="$(kubectl -n "$NAMESPACE" get secret deleted-source-restored-conn -o jsonpath='{.data.username}' | base64 -d)" \
-                --env=MYSQL_PWD="$(kubectl -n "$NAMESPACE" get secret deleted-source-restored-conn -o jsonpath='{.data.password}' | base64 -d)" \
-                --command -- sh -c 'mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT id FROM everest.restore_probe WHERE id=42"')
-              echo "deleted source restore marker: $value"
-              printf '%s\n' "$value" | grep -qx 42
-
     - name: delete-instances
       try:
         - delete:
@@ -529,11 +447,18 @@ spec:
             ref:
               apiVersion: core.openeverest.io/v1alpha1
               kind: Instance
-              name: deleted-source-restored
+              name: physical-source
+        - wait:
+            apiVersion: k8s.mariadb.com/v1alpha1
+            kind: MariaDB
+            name: physical-source
+            timeout: 3m
+            for:
+              deletion: {}
         - wait:
             apiVersion: core.openeverest.io/v1alpha1
             kind: Instance
-            name: deleted-source-restored
+            name: physical-source
             timeout: 3m
             for:
               deletion: {}
