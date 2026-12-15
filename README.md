@@ -843,6 +843,22 @@ When bumping the operator, read its upgrade guide. If it says the data plane
 `internal/provider/upgrade.go` to the release that requires it, so the
 pre-upgrade check blocks upgrades from clusters still behind it.
 
+### Releasing
+
+The provider release is committed before it is tagged, because `make generate`
+stamps it into the `Provider` and the BackupClasses the image embeds:
+
+1. `make bump VERSION=X.Y.Z` sets `version` and `appVersion` in `Chart.yaml`
+   and regenerates.
+2. Commit the result through a pull request and merge it.
+3. Tag `vX.Y.Z` on that commit and push the tag.
+
+A pre-release (`vX.Y.Z-rc1`) needs its own bump commit
+(`make bump VERSION=X.Y.Z-rc1`). On a tag, the release workflows run
+`go tool provider-sdk verify --release --version X.Y.Z` before building the
+image or packaging the chart, and fail unless the tagged commit carries that
+release and is built against a released OpenEverest.
+
 ### Layout
 
 | Path | Purpose |
