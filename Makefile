@@ -278,13 +278,18 @@ install-crds: ## Install OpenEverest CRDs (and your operator's CRDs) into the cl
 deploy-provider-ci: helm-deps ## Deploy the provider via Helm for CI (IMG must already be imported into k3d).
 	# TODO: if your chart pulls dependencies from external repos, add them first:
 	# helm repo add <repo-name> <repo-url>
-	helm upgrade --install provider-mariadb $(CHART_DIR) \
+	@if ! helm upgrade --install provider-mariadb $(CHART_DIR) \
 		--create-namespace \
 		--namespace provider-system \
 		--set image.repository=$(_IMG_REPO) \
 		--set image.tag=$(_IMG_TAG) \
 		--set image.pullPolicy=Never \
-		--wait --timeout 5m
+		--wait --timeout 5m; then \
+		kubectl -n provider-system get deployment,pods -o wide; \
+		kubectl -n provider-system describe deployment provider-mariadb; \
+		kubectl -n provider-system logs deployment/provider-mariadb --all-containers --tail=200 || true; \
+		exit 1; \
+	fi
 	# TODO: if your chart bundles the DB operator as a subchart, scale it to 0
 	# (e.g. --set operator.replicaCount=0) — integration tests simulate the
 	# operator by patching CR statuses directly.
