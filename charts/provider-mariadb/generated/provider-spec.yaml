@@ -82,6 +82,10 @@ spec:
   monitoring:
     componentTypes:
       mariadb:
+        logs:
+          source: Native
+          types:
+            - type: mariadb/server
         metrics: Exporter
   parametersSchema:
     openAPIV3Schema:
