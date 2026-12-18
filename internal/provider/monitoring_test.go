@@ -69,6 +69,15 @@ func monitoringTestScheme(t *testing.T) *runtime.Scheme {
 	return scheme
 }
 
+func TestGeneratedProviderPublishesNativeLogs(t *testing.T) {
+	t.Parallel()
+	provider := generatedProvider(t)
+	logs := provider.Spec.Monitoring.ComponentTypes[common.ComponentTypeMariaDB].Logs
+	require.NotNil(t, logs)
+	assert.Equal(t, corev1alpha1.LogsSourceNative, logs.Source)
+	assert.Equal(t, []corev1alpha1.MonitoringLogType{{Type: mariadbLogType}}, logs.Types)
+}
+
 // monitoringContext builds a context for the Instance "test" whose
 // spec.monitoring lists entries; objs are the bindings, classes and live
 // objects that make them resolvable. The REST mapper serves the ServiceMonitor
@@ -300,19 +309,37 @@ func TestMonitoringSources(t *testing.T) {
 				},
 			}, ep)
 		}
+		require.Len(t, s.Logs, 1)
+		assert.Equal(t, corev1alpha1.LogStream{
+			Component: common.ComponentEngine,
+			Kind:      "mariadb",
+			PodSelector: map[string]string{
+				controller.InstanceLabel:     "test",
+				"app.kubernetes.io/name":     "mariadb",
+				"app.kubernetes.io/instance": "test",
+			},
+			Container:      "mariadb",
+			Types:          []string{"mariadb/server"},
+			Format:         corev1alpha1.LogFormatText,
+			MultilineStart: `^\d{4}-\d{2}-\d{2}[ T]`,
+		}, s.Logs[0])
 	})
 
-	for name, objs := range map[string][]client.Object{
-		"before the MariaDB exists": nil,
-		"without the exporter":      {liveMetricsMariaDB(false)},
-	} {
-		t.Run("nothing is published "+name, func(t *testing.T) {
-			s, err := p.MonitoringSources(monitoringContext(t, nil, true, objs...))
-			require.NoError(t, err)
-			require.NotNil(t, s, "nil would keep stale sources")
-			assert.Empty(t, s.Metrics)
-		})
-	}
+	t.Run("native logs remain published without the exporter", func(t *testing.T) {
+		s, err := p.MonitoringSources(monitoringContext(t, nil, true, liveMetricsMariaDB(false)))
+		require.NoError(t, err)
+		assert.Empty(t, s.Metrics)
+		require.Len(t, s.Logs, 1)
+		assert.Equal(t, "mariadb", s.Logs[0].Container)
+	})
+
+	t.Run("nothing is published before the MariaDB exists", func(t *testing.T) {
+		s, err := p.MonitoringSources(monitoringContext(t, nil, true))
+		require.NoError(t, err)
+		require.NotNil(t, s, "nil would keep stale sources")
+		assert.Empty(t, s.Metrics)
+		assert.Empty(t, s.Logs)
+	})
 }
 
 // controlledBy returns an unstructured object of gvk named test-metrics,
