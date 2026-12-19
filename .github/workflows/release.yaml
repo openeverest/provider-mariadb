@@ -18,7 +18,7 @@ jobs:
   prepare:
     name: Resolve version from tag
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       is_rc: ${{ steps.resolve.outputs.is_rc }}
@@ -36,6 +36,25 @@ jobs:
             *-*) echo "is_rc=true" >> "$GITHUB_OUTPUT" ;;
             *)   echo "is_rc=false" >> "$GITHUB_OUTPUT" ;;
           esac
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The image embeds the BackupClasses generate stamped with the release,
+      # and oci-release.yaml packages the chart from the same commit, so the
+      # tag must point at a commit stamped with it: commit
+      # `make bump VERSION=X.Y.Z`, then tag vX.Y.Z. Checked once, before any
+      # image is built.
+      - name: Verify the tagged commit is stamped for this release
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: go tool provider-sdk verify --release --version "$VERSION" --chart-dir charts/provider-mariadb
 
   build:
     name: Build (${{ matrix.arch }})
