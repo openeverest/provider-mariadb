@@ -812,6 +812,14 @@ cp dev/.env.example dev/.env   # set K8S_CONTEXT, and DOCKER_REGISTRY_URL for a 
 tilt up -f dev/Tiltfile
 ```
 
+Tilt installs the OpenEverest core release `go.mod` requires
+(`OPENEVEREST_VERSION`, `2.0.0-alpha.2`). Keep it an exact version that moves
+with `go.mod`: left empty, Helm installs v1, and a range such as `>=2.0.0-0`
+picks `2.0.0-dev.4`, which SemVer ranks above `2.0.0-alpha.2`. While `go.mod`
+requires a commit of core `main` whose contract has changed since the last
+release, no released core serves the chart's stamp: run the core from that
+commit (`make openeverest-ref` prints it) with `INSTALL_OPENEVEREST=false`.
+
 `make help` lists every target. `make verify` fails when generated files are stale
 or the chart is not stamped with the OpenEverest the provider is built against —
 run `make generate` and commit the result.
