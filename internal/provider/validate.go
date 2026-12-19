@@ -30,6 +30,7 @@ import (
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	"github.com/openeverest/openeverest/v2/contract/definitions"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
@@ -128,7 +129,7 @@ func validateUserSecretReference(c *controller.Context) (field.ErrorList, error)
 	if err != nil {
 		return nil, fmt.Errorf("get provider spec: %w", err)
 	}
-	if err := controller.ValidateSecretSchema(secret, spec); err != nil {
+	if err := definitions.ValidateSecretSchema(secret, spec); err != nil {
 		return field.ErrorList{field.Invalid(path, ref.Name, err.Error())}, nil
 	}
 	if password, ok := secretValue(secret, userPasswordSecretKey); !ok || len(password) == 0 {
