@@ -12,3 +12,7 @@
 componentTypes:
   mariadb:
     metrics: Exporter
+    logs:
+      source: Native
+      types:
+        - type: mariadb/server

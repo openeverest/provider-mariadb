@@ -33,6 +33,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	"github.com/openeverest/openeverest/v2/contract"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -50,6 +51,10 @@ const (
 	// metricsProbePath is the mysqld-exporter multi-target endpoint: it
 	// scrapes the MariaDB named by the target query parameter.
 	metricsProbePath = "/probe"
+
+	// mariadbLogType covers the server error stream emitted by the mariadb
+	// container's stdout and stderr, including entrypoint messages.
+	mariadbLogType = "mariadb/server"
 
 	defaultMariaDBPort = 3306
 )
@@ -89,7 +94,7 @@ func buildMetrics(c *controller.Context) (*mariadbv1alpha1.MariadbMetrics, error
 			Image: image,
 			// Not c.PodLabels: the exporter is no component of the Instance.
 			PodMetadata: &mariadbv1alpha1.Metadata{Labels: map[string]string{
-				controller.ProviderLabel: common.ProviderName,
+				contract.ProviderLabel:   common.ProviderName,
 				controller.InstanceLabel: c.Name(),
 			}},
 		},
@@ -135,11 +140,27 @@ func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha
 		return nil, err
 	}
 	s := &corev1alpha1.MonitoringSources{}
+	if mdb.UID == "" {
+		return s, nil
+	}
+
+	selector := labels.NewLabelsBuilder().WithMariaDBSelectorLabels(mdb).Build()
+	selector[controller.InstanceLabel] = c.Name()
+	s.Logs = append(s.Logs, corev1alpha1.LogStream{
+		Component:      common.ComponentEngine,
+		Kind:           metricsKind,
+		PodSelector:    selector,
+		Container:      builder.MariadbContainerName,
+		Types:          []string{mariadbLogType},
+		Format:         corev1alpha1.LogFormatText,
+		MultilineStart: `^\d{4}-\d{2}-\d{2}[ T]`,
+	})
+
 	if !mdb.AreMetricsEnabled() {
 		return s, nil
 	}
 
-	selector := labels.NewLabelsBuilder().WithMetricsSelectorLabels(mdb.MetricsKey()).Build()
+	selector = labels.NewLabelsBuilder().WithMetricsSelectorLabels(mdb.MetricsKey()).Build()
 	selector[controller.InstanceLabel] = c.Name()
 	service := mdb.InternalServiceKey().Name
 	port := cmp.Or(mdb.Spec.Port, defaultMariaDBPort)
