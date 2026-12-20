@@ -74,7 +74,7 @@ provider itself is covered under [Installation](#installation).
 | High availability (replication) | ✅ | `spec.topology.type: replication` — async primary/replica cluster; at least 2 nodes (default 3). With a backup storage in `spec.backup`, replicas that break are rebuilt automatically |
 | Proxy / load balancing (MaxScale) | ✅ | opt-in via the `proxy` component on `galera` and `replication`; see [MaxScale proxy](#maxscale-proxy) |
 | Custom configuration | ✅ | `my.cnf` via the engine component's `configuration` parameter |
-| Monitoring | ✅ | any metrics backend through `mysqld-exporter`, via `spec.monitoring.destinations` — see [Monitoring](#monitoring) |
+| Monitoring | ✅ | metrics and the native MariaDB server log stream via `spec.monitoring.destinations` — see [Monitoring](#monitoring) |
 | Pod scheduling | ✅ | `spec.components.{engine,proxy}.schedulingPolicy` — `affinity` (`nodeAffinity` and `podAntiAffinity`; `podAffinity` is rejected), `nodeSelector`, `tolerations` and `topologySpreadConstraints`; `schedulerName` is not supported. A set `affinity` replaces the HA default soft anti-affinity, `{}` sets none |
 | TLS | ✅ | `spec.parameters.tls`: on by default; certificates from the operator's CA, a cert-manager issuer or your own Secret; CA published in the connection Secret |
 
@@ -460,10 +460,18 @@ spec:
 
 The provider declares its monitoring contract in
 [definition/monitoring.yaml](definition/monitoring.yaml): a `mysqld-exporter`
-metrics endpoint for the `mariadb` component type, whose kind (`mariadb`, the
-name monitoring classes match on) is declared in
+metrics endpoint and the native `mariadb/server` container log stream for the
+`mariadb` component type, whose kind (`mariadb`, the name monitoring classes
+match on) is declared in
 [definition/provider.yaml](definition/provider.yaml). It renders no
 operator-native integration such as PMM.
+
+When `server_audit_logging` writes to the container stdout/stderr (for example
+`server_audit_output_type=FILE` and
+`server_audit_file_path=/proc/1/fd/1`), the provider also classifies the
+mixed stream with the sensitive `audit` type. Monitoring classes must require
+explicit acceptance of that type; because MariaDB server and audit records
+share one container stream, accepting `audit` sends the whole stream.
 
 - **Metrics backends** (for example the `prometheus` and `victoriametrics`
   classes) turn on the operator's `mysqld-exporter` (`spec.metrics`) while one
@@ -479,6 +487,10 @@ operator-native integration such as PMM.
   operator's own `ServiceMonitor` stays off.
 - Once no destination requires metrics, the provider deletes the exporter
   Deployment, which the operator leaves behind.
+- **Logs backends** can consume the stdout and stderr of the `mariadb`
+  container without a tailer sidecar. The provider publishes one text stream
+  with the `mariadb/server` type and a multiline-start expression that groups
+  continuation lines with the timestamped MariaDB record.
 
 To scrape the exporter with a tool OpenEverest does not configure (a Datadog
 agent, Grafana Alloy, a hand-written `PodMonitor`), set the metrics policy to
