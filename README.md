@@ -466,6 +466,13 @@ match on) is declared in
 [definition/provider.yaml](definition/provider.yaml). It renders no
 operator-native integration such as PMM.
 
+When `server_audit_logging` writes to the container stdout/stderr (for example
+`server_audit_output_type=FILE` and
+`server_audit_file_path=/proc/1/fd/1`), the provider also classifies the
+mixed stream with the sensitive `audit` type. Monitoring classes must require
+explicit acceptance of that type; because MariaDB server and audit records
+share one container stream, accepting `audit` sends the whole stream.
+
 - **Metrics backends** (for example the `prometheus` and `victoriametrics`
   classes) turn on the operator's `mysqld-exporter` (`spec.metrics`) while one
   of the instance's destinations requires metrics. The exporter runs as a

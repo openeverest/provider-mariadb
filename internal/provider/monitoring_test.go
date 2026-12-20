@@ -76,7 +76,10 @@ func TestGeneratedProviderPublishesNativeLogs(t *testing.T) {
 	logs := provider.Spec.Monitoring.ComponentTypes[common.ComponentTypeMariaDB].Logs
 	require.NotNil(t, logs)
 	assert.Equal(t, corev1alpha1.LogsSourceNative, logs.Source)
-	assert.Equal(t, []corev1alpha1.MonitoringLogType{{Type: mariadbLogType}}, logs.Types)
+	assert.Equal(t, []corev1alpha1.MonitoringLogType{
+		{Type: mariadbLogType},
+		{Type: auditLogType, Sensitive: true},
+	}, logs.Types)
 }
 
 // monitoringContext builds a context for the Instance "test" whose
@@ -334,6 +337,15 @@ func TestMonitoringSources(t *testing.T) {
 		assert.Equal(t, "mariadb", s.Logs[0].Container)
 	})
 
+	t.Run("audit logs mark the mixed server stream sensitive", func(t *testing.T) {
+		mdb := liveMetricsMariaDB(false)
+		mdb.Spec.MyCnf = ptr.To("[mariadbd]\nserver-audit-logging = ON\nserver_audit_file_path=/proc/1/fd/1\n")
+		s, err := p.MonitoringSources(monitoringContext(t, nil, true, mdb))
+		require.NoError(t, err)
+		require.Len(t, s.Logs, 1)
+		assert.Equal(t, []string{mariadbLogType, auditLogType}, s.Logs[0].Types)
+	})
+
 	t.Run("nothing is published before the MariaDB exists", func(t *testing.T) {
 		s, err := p.MonitoringSources(monitoringContext(t, nil, true))
 		require.NoError(t, err)
@@ -341,6 +353,32 @@ func TestMonitoringSources(t *testing.T) {
 		assert.Empty(t, s.Metrics)
 		assert.Empty(t, s.Logs)
 	})
+}
+
+func TestAuditLogsOnContainer(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		myCnf string
+		want  bool
+	}{
+		{name: "on file descriptor", myCnf: "server_audit_logging=ON\nserver_audit_file_path=/proc/1/fd/1", want: true},
+		{name: "hyphenated names", myCnf: "server-audit-logging = yes\nserver-audit-file-path = '/dev/stdout'", want: true},
+		{name: "numeric one and implicit file output", myCnf: "server_audit_logging=1\nserver_audit_file_path=/dev/fd/1", want: true},
+		{name: "file output", myCnf: "server_audit_logging=ON\nserver_audit_output_type=FILE\nserver_audit_file_path=/proc/self/fd/1", want: true},
+		{name: "syslog is not the container stream", myCnf: "server_audit_logging=ON\nserver_audit_output_type=SYSLOG\nserver_audit_file_path=/proc/1/fd/1"},
+		{name: "disk file is not the container stream", myCnf: "server_audit_logging=ON\nserver_audit_file_path=/var/lib/mysql/server_audit.log"},
+		{name: "last value wins", myCnf: "server_audit_logging=ON\nserver_audit_logging=OFF\nserver_audit_file_path=/dev/stdout"},
+		{name: "disabled", myCnf: "server_audit_logging=OFF"},
+		{name: "comment", myCnf: "# server_audit_logging=ON\n; server_audit_logging=1"},
+		{name: "different option", myCnf: "server_audit_events=QUERY"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, auditLogsOnContainer(&tt.myCnf))
+		})
+	}
+	assert.False(t, auditLogsOnContainer(nil))
 }
 
 // controlledBy returns an unstructured object of gvk named test-metrics,

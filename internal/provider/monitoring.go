@@ -17,6 +17,7 @@ package provider
 import (
 	"cmp"
 	"fmt"
+	"strings"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
@@ -55,6 +56,9 @@ const (
 	// mariadbLogType covers the server error stream emitted by the mariadb
 	// container's stdout and stderr, including entrypoint messages.
 	mariadbLogType = "mariadb/server"
+	// auditLogType covers server_audit records when enabled in my.cnf. They
+	// share the MariaDB container stream with server logs.
+	auditLogType = "audit"
 
 	defaultMariaDBPort = 3306
 )
@@ -146,12 +150,16 @@ func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha
 
 	selector := labels.NewLabelsBuilder().WithMariaDBSelectorLabels(mdb).Build()
 	selector[controller.InstanceLabel] = c.Name()
+	logTypes := []string{mariadbLogType}
+	if auditLogsOnContainer(mdb.Spec.MyCnf) {
+		logTypes = append(logTypes, auditLogType)
+	}
 	s.Logs = append(s.Logs, corev1alpha1.LogStream{
 		Component:      common.ComponentEngine,
 		Kind:           metricsKind,
 		PodSelector:    selector,
 		Container:      builder.MariadbContainerName,
-		Types:          []string{mariadbLogType},
+		Types:          logTypes,
 		Format:         corev1alpha1.LogFormatText,
 		MultilineStart: `^\d{4}-\d{2}-\d{2}[ T]`,
 	})
@@ -177,6 +185,48 @@ func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha
 		})
 	}
 	return s, nil
+}
+
+// auditLogsOnContainer reports whether the effective my.cnf sends server_audit
+// records to the MariaDB container's stdout/stderr. Since server and audit
+// records then share one stream, the provider classifies the whole stream as
+// audit-sensitive.
+func auditLogsOnContainer(myCnf *string) bool {
+	if myCnf == nil {
+		return false
+	}
+	options := map[string]string{}
+	for line := range strings.SplitSeq(*myCnf, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		name, value, ok := strings.Cut(line, "=")
+		name = strings.ReplaceAll(strings.TrimSpace(strings.ToLower(name)), "-", "_")
+		if !strings.HasPrefix(name, "server_audit_") {
+			continue
+		}
+		if !ok {
+			options[name] = "ON"
+			continue
+		}
+		parts := strings.Fields(value)
+		if len(parts) == 0 {
+			options[name] = ""
+			continue
+		}
+		options[name] = strings.Trim(parts[0], `"'`)
+	}
+	enabled := optionEnabled(options["server_audit_logging"])
+	outputType := strings.ToLower(options["server_audit_output_type"])
+	path := options["server_audit_file_path"]
+	return enabled && (outputType == "" || outputType == "file") &&
+		(path == "/proc/1/fd/1" || path == "/dev/stdout" || path == "/dev/fd/1" || path == "/proc/self/fd/1")
+}
+
+func optionEnabled(value string) bool {
+	return value == "1" || strings.EqualFold(value, "on") ||
+		strings.EqualFold(value, "true") || strings.EqualFold(value, "yes")
 }
 
 // SyncMetricsCleanup deletes what the mariadb-operator leaves behind: it

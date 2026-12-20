@@ -16,3 +16,5 @@ componentTypes:
       source: Native
       types:
         - type: mariadb/server
+        - type: audit
+          sensitive: true

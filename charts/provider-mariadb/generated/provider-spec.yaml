@@ -86,6 +86,8 @@ spec:
           source: Native
           types:
             - type: mariadb/server
+            - sensitive: true
+              type: audit
         metrics: Exporter
   parametersSchema:
     openAPIV3Schema:
