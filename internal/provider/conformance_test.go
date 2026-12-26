@@ -31,9 +31,9 @@ import (
 // one is enabled: proxy fields need spec.components.proxy.parameters.enabled.
 // Other entries take values the probes cannot generate.
 var gatedPaths = map[string]string{
-	"spec.components.proxy.replicas":            "applied only while the proxy is enabled",
-	"spec.components.proxy.service.serviceType": "applied only while the proxy is enabled",
-	"spec.deletionPolicy":                       "consumed during provider cleanup instead of applied to an operator resource",
+	"spec.components.proxy.replicas":                         "applied only while the proxy is enabled",
+	"spec.components.proxy.service.serviceType":              "applied only while the proxy is enabled",
+	"spec.components.engine.parameters.storageReclaimPolicy": "consumed during provider cleanup instead of applied to an operator resource",
 	// The probe can only set an invented string, which Validate rejects;
 	// TestBuildTLS covers every mode.
 	"spec.parameters.tls.mode": "takes one of a fixed set of values",

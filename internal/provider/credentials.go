@@ -64,8 +64,10 @@ func ensureCredentialSecret(c *controller.Context, source *corev1.Secret, target
 		Type:       corev1.SecretTypeOpaque,
 		Data:       map[string][]byte{key: value},
 	}
-	if err := controllerutil.SetControllerReference(c.Instance(), target, c.Client().Scheme()); err != nil {
-		return fmt.Errorf("set owner reference on credential Secret %q: %w", targetName, err)
+	if !retainData(c.Instance()) {
+		if err := controllerutil.SetControllerReference(c.Instance(), target, c.Client().Scheme()); err != nil {
+			return fmt.Errorf("set owner reference on credential Secret %q: %w", targetName, err)
+		}
 	}
 	if err := c.Client().Create(c.Context(), target); err != nil {
 		if apierrors.IsAlreadyExists(err) {

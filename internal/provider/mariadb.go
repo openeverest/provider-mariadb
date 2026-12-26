@@ -87,6 +87,11 @@ func SyncMariaDB(c *controller.Context) error {
 	if err := ensureUserCredentials(c); err != nil {
 		return err
 	}
+	if retainData(c.Instance()) {
+		if err := releaseCredentialSecrets(c); err != nil {
+			return err
+		}
+	}
 
 	desired, err := desiredMariaDB(c)
 	if err != nil {
@@ -610,12 +615,19 @@ func resolveHost(c *controller.Context, serviceName string) string {
 // performs any finalizer-driven cleanup. MaxScale goes first so it stops managing
 // the servers before they disappear.
 //
-// For Cascade deletion, the data PVCs are deleted here as well, since the
-// StatefulSet keeps the default Retain policy and a same-name Instance would
-// otherwise reattach the old datadir. Orphan retains the PVCs for recovery.
+// Unless the data is retained (see retainData), the data PVCs are deleted here
+// as well, since the StatefulSet keeps the default Retain policy and a
+// same-name Instance would otherwise reattach the old datadir.
 func CleanupMariaDB(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Cleaning up MariaDB cluster", "cluster", c.Name())
+
+	retain := retainData(c.Instance())
+	if retain {
+		if err := releaseCredentialSecrets(c); err != nil {
+			return err
+		}
+	}
 
 	if err := teardownMaxScale(c); err != nil {
 		return err
@@ -631,27 +643,8 @@ func CleanupMariaDB(c *controller.Context) error {
 		return fmt.Errorf("delete MariaDB: %w", err)
 	}
 
-	if c.Instance().Spec.DeletionPolicy != corev1alpha1.InstanceDeletionPolicyOrphan {
-		// The StatefulSet labels its PVCs with its selector labels, so this matches the
-		// storage and Galera config PVCs, and no backup, restore or MaxScale PVC. A PVC
-		// still mounted is removed once its pod is gone.
-		if err := c.Client().DeleteAllOf(c.Context(), &corev1.PersistentVolumeClaim{},
-			client.InNamespace(c.Namespace()), client.MatchingLabels(mariadbPodLabels(c.Name()))); err != nil {
-			return fmt.Errorf("delete MariaDB PVCs: %w", err)
-		}
-		for _, name := range []string{userSecretName(c.Name()), rootSecretName(c.Name())} {
-			if ref := c.Instance().Spec.UserSecretRef; ref != nil && ref.Name == name {
-				continue
-			}
-			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
-				Name:      name,
-				Namespace: c.Namespace(),
-			}}
-			if err := c.Client().Delete(c.Context(), secret); client.IgnoreNotFound(err) != nil {
-				return fmt.Errorf("delete MariaDB credential Secret %q: %w", name, err)
-			}
-		}
+	if retain {
+		return nil
 	}
-
-	return nil
+	return deleteData(c)
 }

@@ -1,14 +1,5 @@
 # MariaDB Provider
 
-> [!WARNING]
-> **Pre-alpha.** OpenEverest v2 and this provider are under active development. CRD schemas
-> and defaults are not stable yet, and the current release line is not production-approved.
-> The immediately previous provider release is nevertheless an upgrade source that CI tests
-> before changes land.
-
-<!-- Remove the pre-alpha banner and the status badge at v2 GA. -->
-
-[![Status](https://img.shields.io/badge/status-pre--alpha-orange)](https://github.com/openeverest/openeverest)
 [![CI](https://github.com/openeverest/provider-mariadb/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/openeverest/provider-mariadb/actions/workflows/ci.yaml)
 [![Release](https://img.shields.io/github/v/release/openeverest/provider-mariadb)](https://github.com/openeverest/provider-mariadb/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/openeverest/provider-mariadb.svg)](https://pkg.go.dev/github.com/openeverest/provider-mariadb)
@@ -49,7 +40,7 @@ manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-mariadb | OpenEverest | mariadb-operator | Kubernetes |
 |---|---|---|---|
-| `0.4.x` | `2.0.0-alpha.2` | `26.10.x` | `1.32` – `1.34` |
+| `0.4.x` | `2.0.0-alpha.2` | `26.10.x` | `1.35+` |
 | `0.3.x` | `2.0.0-alpha.1` | `26.10.x` | `1.30` – `1.34` |
 | `0.2.x` | `>= 2.0.0` | `26.10.x` | `1.30` – `1.34` |
 | `0.1.x` | `>= 2.0.0` | `26.6.x` (≤ 0.1.5), `26.10.x` (≥ 0.1.6) | `1.30` – `1.34` |
@@ -156,7 +147,7 @@ Instances, then upgrades to the PR chart and verifies:
 - existing data and the PITR recovery window remain available;
 - a Backup taken by the previous provider version still restores.
 
-Before GA, the supported source is the immediately previous released provider
+The supported upgrade source is the immediately previous released provider
 version (`0.3.1` for the current line); arbitrary release skipping is not
 guaranteed. The `Instance` shape, topology and component parameters, BackupClass
 parameters and connection Secret keys must not change incompatibly within a
@@ -171,13 +162,8 @@ databases or their data. The mariadb-operator CRDs carry
 reinstalling the chart with the same release name and namespace picks them up
 again. `helm upgrade` updates the CRDs.
 
-Deleting an `Instance` uses `spec.deletionPolicy`. The default `Cascade` removes
-its MariaDB data PVCs and provider-generated root/application password Secrets,
-so recreating the same name starts with empty data and new credentials. `Orphan`
-keeps those PVCs and Secrets so the data can be intentionally recovered or
-reattached. User-supplied Secrets are never provider-owned. A physical backup
-restore does not depend on the source credential Secrets: the restored server's
-account passwords are reset to the new Instance's credentials before it starts.
+Deleting an `Instance` deletes its data unless you ask to keep it; see
+[Data on deletion](#data-on-deletion).
 
 To remove everything, delete the `Instance` resources first, then the chart,
 then the CRDs:
@@ -185,6 +171,50 @@ then the CRDs:
 ```bash
 kubectl get crd -o name | grep '\.k8s\.mariadb\.com$' | xargs kubectl delete
 ```
+
+### Data on deletion
+
+The engine parameter `storageReclaimPolicy` ("Data on deletion" in the UI) sets
+what happens to an `Instance`'s volumes when it is deleted. It can be changed on
+a running `Instance`.
+
+```yaml
+spec:
+  components:
+    engine:
+      parameters:
+        storageReclaimPolicy: Retain   # Delete is the default
+```
+
+| Value | Deleting the `Instance` |
+|---|---|
+| `Delete` | removes the data and Galera state volumes of every node and the root and application password Secrets |
+| `Retain` | keeps all of them |
+| unset | same as `Delete`, except with `spec.deletionPolicy: Orphan`, which keeps them |
+
+A set value overrides `spec.deletionPolicy`: with `Delete`, `Orphan` does not
+keep the data. In the UI, new instances get `Delete`; editing an instance with
+no value leaves it unset.
+
+MaxScale's volumes hold no data, only its runtime configuration; the operator
+removes them with MaxScale whatever the value.
+
+To start again on retained data, create an `Instance` with the same name in the
+same namespace, with the same topology, the same or a newer version and no
+`spec.dataSource`, once the old pods are gone. It takes over the retained
+passwords. In particular:
+
+- Set `Retain` on the new `Instance` too, or deleting it removes the data.
+- With fewer replicas than before, the extra volumes stay unused until the
+  `Instance` is deleted with `Delete`.
+- With `replication`, the first node becomes the primary again. If another node
+  was the primary, check that the first one had caught up before you delete.
+- With `userSecretRef`, keep the referenced Secret or use the same passwords.
+
+`spec.deletionPolicy: Orphan` also keeps the `Backup` objects, whatever
+`storageReclaimPolicy` says. Volumes and Secrets you keep are yours to delete.
+A physical backup restore does not depend on them: it sets the account
+passwords to those of the new `Instance`.
 
 ### What an upgrade restarts
 

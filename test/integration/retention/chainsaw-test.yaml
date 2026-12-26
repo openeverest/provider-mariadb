@@ -1,0 +1,140 @@
+---
+# Storage retention suite (engine parameter storageReclaimPolicy).
+#
+# Galera with MaxScale: created with Retain, deleted and re-created on the same
+# volumes, then switched to Delete while running.
+# Replication: created without the parameter, switched to Retain while running,
+# deleted and re-created, then deleted again without the parameter.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: retention
+spec:
+  timeouts:
+    assert: 12m
+    exec: 12m
+
+  catch:
+    - script:
+        content: kubectl -n $NAMESPACE get instance,mariadb,maxscale,pods,pvc,secret -o wide
+    - script:
+        content: kubectl -n $NAMESPACE get mariadb -o yaml
+    - script:
+        content: |
+          for pod in $(kubectl -n $NAMESPACE get pods -o name); do
+            echo "== $pod"
+            kubectl -n $NAMESPACE logs "$pod" --all-containers --tail 60 || true
+          done
+    - script:
+        content: |
+          ns=$(kubectl get deploy -A -l app.kubernetes.io/name=provider-mariadb \
+            -o jsonpath='{.items[0].metadata.namespace}')
+          [ -n "$ns" ] && kubectl -n "$ns" logs -l app.kubernetes.io/name=provider-mariadb \
+            --all-containers --tail 100 || echo "provider deployment not found"
+
+  steps:
+    - name: galera-create
+      try:
+        - apply:
+            file: 10-galera.yaml
+        - assert:
+            resource: &galera-ready
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: ret-galera
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              write_data ret-galera
+
+    - name: galera-delete-keeps-data
+      try:
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              delete_instance ret-galera
+              assert_retained ret-galera \
+                storage-ret-galera-0 storage-ret-galera-1 storage-ret-galera-2 \
+                galera-ret-galera-0 galera-ret-galera-1 galera-ret-galera-2
+
+    - name: galera-recreate-reads-data
+      try:
+        - apply:
+            file: 10-galera.yaml
+        - assert:
+            resource: *galera-ready
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              check_passwords ret-galera
+              check_data ret-galera
+
+    - name: galera-switch-to-delete
+      try:
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              kubectl -n "$NAMESPACE" patch instances.core.openeverest.io ret-galera --type=merge \
+                -p '{"spec":{"components":{"engine":{"parameters":{"storageReclaimPolicy":"Delete"}}}}}'
+              delete_instance ret-galera
+              assert_deleted ret-galera
+
+    - name: replication-create
+      try:
+        - apply:
+            file: 20-replication.yaml
+        - assert:
+            resource: &repl-ready
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: ret-repl
+              status:
+                phase: Provisioned
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              write_data ret-repl
+
+    - name: replication-switch-to-retain
+      try:
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              kubectl -n "$NAMESPACE" patch instances.core.openeverest.io ret-repl --type=merge \
+                -p '{"spec":{"components":{"engine":{"parameters":{"storageReclaimPolicy":"Retain"}}}}}'
+              delete_instance ret-repl
+              assert_retained ret-repl storage-ret-repl-0 storage-ret-repl-1 storage-ret-repl-2
+
+    - name: replication-recreate-reads-data
+      try:
+        - apply:
+            file: 20-replication.yaml
+        - assert:
+            resource: *repl-ready
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              check_passwords ret-repl
+              check_data ret-repl
+
+    - name: replication-unset-deletes-data
+      try:
+        - script:
+            content: |
+              set -eu
+              . ./lib.sh
+              delete_instance ret-repl
+              assert_deleted ret-repl

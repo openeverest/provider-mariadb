@@ -283,18 +283,23 @@ ui:
                 disabled: true
           dataSource:
             provider: storageClasses
-        deletionPolicy:
+        storageReclaimPolicy:
           uiType: select
-          path: spec.deletionPolicy
+          path: spec.components.engine.parameters.storageReclaimPolicy
           fieldParams:
-            label: "Data retention on deletion"
-            helperText: "Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it."
-            defaultValue: "Cascade"
+            label: "Data on deletion"
+            helperText: "Keep preserves the data volumes and passwords; an instance with the same name starts on them."
+            defaultValue: "Delete"
             options:
-              - label: "Delete data volumes"
-                value: "Cascade"
-              - label: "Keep data volumes"
-                value: "Orphan"
+              - label: "Keep (Retain)"
+                value: "Retain"
+              - label: "Delete"
+                value: "Delete"
+            modes:
+              edit:
+                # A default here would be saved over an unset value, which
+                # deletionPolicy Orphan relies on.
+                defaultValue: ""
         externalAccess:
           uiType: select
           path: spec.components.engine.service.serviceType
@@ -329,7 +334,7 @@ ui:
               widgetType: podSchedulingPolicy
       componentsOrder:
         - storageClass
-        - deletionPolicy
+        - storageReclaimPolicy
         - externalAccess
         - configuration
         - podSchedulingPolicy
