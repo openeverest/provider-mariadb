@@ -685,6 +685,11 @@ than 20 minutes behind. That is also how much you can lose if the whole cluster 
 gone. The window ends at the last archived write, so it stays where it is while
 nothing is written.
 
+A failover pauses the window. The old primary's last binary log is not archived,
+so the window only moves on after the next physical backup, and times between the
+failover and that backup cannot be recovered. Frequent physical backups keep that
+gap short.
+
 The recovery window is published on `status.backup.storages[].pitr`. Recover a
 new Instance to a target time (or the latest archived point) via
 `spec.dataSource`:
@@ -708,7 +713,8 @@ spec:
 The recovered Instance must use the `replication` topology: the engine only
 replays binary logs on replication clusters. The Instance reports `Restoring`
 until the binary logs are replayed up to the target, and `Failed` if the replay
-fails.
+fails. A `date` after the published window, or one the archived binary logs do not
+fully cover, fails too, so a recovery never stops short without telling you.
 
 ### Disaster recovery: importing backups
 

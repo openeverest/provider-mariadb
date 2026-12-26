@@ -16,6 +16,7 @@ package provider
 
 import (
 	"fmt"
+	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -183,6 +184,14 @@ func resolvePointInTimeBootstrapFrom(
 				pitrName, sourceInstance, pit.Source.StorageRef.Name))
 		}
 		pitrName = ref.Name
+	} else if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate {
+		if err := checkRecoverableTime(pitr, pit); err != nil {
+			return nil, "", err
+		}
+		if err := reconcileStrictPITR(c, pitr); err != nil {
+			return nil, "", err
+		}
+		pitrName = importedPITRName(c.Name())
 	}
 
 	bootstrap := &mariadbv1alpha1.BootstrapFrom{
@@ -198,6 +207,43 @@ func resolvePointInTimeBootstrapFrom(
 		bootstrap.TargetRecoveryTime = &t
 	}
 	return bootstrap, sourceInstance, nil
+}
+
+// checkRecoverableTime rejects a date after the end of the window the source
+// Instance publishes.
+func checkRecoverableTime(pitr *mariadbv1alpha1.PointInTimeRecovery, pit *backupv1alpha1.DataSourcePointInTime) error {
+	latest := pitrWindow(pitr.Status.LastRecoverableTime).LatestRestorableTime
+	if latest == nil || !pit.Date.After(latest.Time) {
+		return nil
+	}
+	return &controller.DataSourceConfigError{
+		Reason: corev1alpha1.ReasonDataSourceFailed,
+		Message: fmt.Sprintf("date %s is after the latest restorable time %s of Instance %q; "+
+			"use an earlier date or recoveryTarget \"latest\"",
+			pit.Date.UTC().Format(time.RFC3339), latest.UTC().Format(time.RFC3339), pit.Source.InstanceRef.Name),
+	}
+}
+
+// reconcileStrictPITR copies the source Instance's PointInTimeRecovery with
+// strictMode on, for the Instance to recover to a date from. Otherwise the
+// operator replays what it finds and reports success even when binary logs
+// before the date are missing, as they are after a failover: the old primary's
+// last binary log is not archived.
+//
+// The source's own object cannot be strict: a "latest" recovery targets the
+// current time, which strictMode never accepts. Nothing archives into the copy.
+func reconcileStrictPITR(c *controller.Context, source *mariadbv1alpha1.PointInTimeRecovery) error {
+	pitr := &mariadbv1alpha1.PointInTimeRecovery{
+		ObjectMeta: metav1.ObjectMeta{Name: importedPITRName(c.Name()), Namespace: c.Namespace()},
+	}
+	if _, err := controllerutil.CreateOrUpdate(c.Context(), c.Client(), pitr, func() error {
+		source.Spec.DeepCopyInto(&pitr.Spec)
+		pitr.Spec.StrictMode = true
+		return controllerutil.SetControllerReference(c.Instance(), pitr, c.Client().Scheme())
+	}); err != nil {
+		return fmt.Errorf("reconcile PointInTimeRecovery %q: %w", pitr.Name, err)
+	}
+	return nil
 }
 
 // ensureRestoreCredentials copies the source Instance's root and user
