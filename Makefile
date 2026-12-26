@@ -216,6 +216,10 @@ test-integration-replication: ## Run async replication HA integration tests.
 test-integration-maxscale: ## Run MaxScale proxy integration tests.
 	. ./test/vars.sh && chainsaw test --config ./test/integration/.chainsaw.yaml ./test/integration/maxscale
 
+.PHONY: test-integration-retention
+test-integration-retention: ## Run storage retention (storageReclaimPolicy) integration tests.
+	. ./test/vars.sh && chainsaw test --config ./test/integration/.chainsaw.yaml ./test/integration/retention
+
 .PHONY: test-integration-backup
 test-integration-backup: ## Run physical and logical backup/restore integration tests (deploys SeaweedFS).
 	. ./test/vars.sh && chainsaw test --config ./test/integration/.chainsaw.yaml ./test/integration/backup

@@ -155,6 +155,16 @@ jobs:
       suite: maxscale
     secrets: inherit
 
+  test-integration-retention:
+    name: Integration / retention
+    needs: [lint, build, verify]
+    uses: ./.github/workflows/integration-test.yaml
+    with:
+      openeverest_ref: ${{ github.event_name == 'schedule' && 'main' || inputs.openeverest_ref || '' }}
+      make_target: test-integration-retention
+      suite: retention
+    secrets: inherit
+
   test-integration-backup:
     name: Integration / backup
     needs: [lint, build, verify]
