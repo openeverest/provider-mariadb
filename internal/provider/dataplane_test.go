@@ -103,7 +103,13 @@ func dataPlaneMariaDB(topology, version string) *mariadbv1alpha1.MariaDB {
 	}
 	switch topology {
 	case "galera":
-		mdb.Spec.Galera = &mariadbv1alpha1.Galera{Enabled: true, GaleraSpec: mariadbv1alpha1.GaleraSpec{Agent: agent}}
+		mdb.Spec.Galera = &mariadbv1alpha1.Galera{
+			Enabled: true,
+			GaleraSpec: mariadbv1alpha1.GaleraSpec{
+				Agent:           agent,
+				ProviderOptions: map[string]string{galeraPCRecoveryOption: "false"},
+			},
+		}
 	case "replication":
 		mdb.Spec.Replication = &mariadbv1alpha1.Replication{Enabled: true, ReplicationSpec: mariadbv1alpha1.ReplicationSpec{Agent: agent}}
 	}
@@ -247,6 +253,59 @@ func TestSyncMariaDB_DataPlaneUpdate(t *testing.T) {
 			assert.Equal(t, token, pending[0].ApprovalToken)
 			assert.Equal(t, corev1alpha1.MaintenanceRollingRestart, pending[0].Severity)
 			assert.Contains(t, pending[0].Description, "from 26.10.1 to 26.10.2")
+		})
+	}
+}
+
+func TestSyncMariaDB_GaleraRecoveryOption(t *testing.T) {
+	withProviderNamespace(t)
+	operator := operatorDeployment("mariadb-operator", providerNamespace, "ghcr.io/mariadb-operator/mariadb-operator:26.10.2")
+	running := func(dataPlane string) *mariadbv1alpha1.MariaDB {
+		mdb := dataPlaneMariaDB("galera", dataPlane)
+		mdb.Spec.Galera.ProviderOptions = nil
+		return mdb
+	}
+	wantOption := map[string]any{"pc.recovery": "false"}
+	tests := []struct {
+		name        string
+		existing    *mariadbv1alpha1.MariaDB
+		approved    string
+		wantOptions any
+		wantPending bool
+	}{
+		{name: "set on a new cluster", wantOptions: wantOption},
+		{name: "running cluster waits for approval", existing: running("26.10.2"), wantPending: true},
+		{
+			name: "approved", existing: running("26.10.2"),
+			approved: galeraRecoveryToken, wantOptions: wantOption,
+		},
+		{
+			name: "applied with an approved data-plane update", existing: running("26.10.1"),
+			approved: dataPlaneTokenPrefix + "26.10.2", wantOptions: wantOption,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			objs := []client.Object{operator}
+			if tt.existing != nil {
+				objs = append(objs, tt.existing)
+			}
+			h := newSyncHarness(t, "galera", nil, objs...)
+			h.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: tt.approved}
+
+			require.NoError(t, SyncMariaDB(h.Context))
+
+			galera, ok := h.lastSpec(t)["galera"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantOptions, galera["providerOptions"])
+			pending := h.GetPendingMaintenance()
+			if !tt.wantPending {
+				assert.Empty(t, pending)
+				return
+			}
+			require.Len(t, pending, 1)
+			assert.Equal(t, galeraRecoveryToken, pending[0].ApprovalToken)
+			assert.Equal(t, corev1alpha1.MaintenanceRollingRestart, pending[0].Severity)
 		})
 	}
 }
