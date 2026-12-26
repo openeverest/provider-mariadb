@@ -32,22 +32,20 @@ import (
 )
 
 // retainData reports whether the data volumes and credential Secrets outlive
-// the Instance: on storageReclaimPolicy Retain, and on deletionPolicy Orphan,
-// which kept them before that parameter existed. Anything that cannot be read
-// as Delete keeps the data.
+// the Instance. A storageReclaimPolicy that is set decides alone. When it is
+// not set, deletionPolicy Orphan keeps them, as it did before the parameter
+// existed. Parameters that cannot be read keep the data.
 func retainData(in *corev1alpha1.Instance) bool {
-	if in.Spec.DeletionPolicy == corev1alpha1.InstanceDeletionPolicyOrphan {
-		return true
-	}
-	engine := in.Spec.Components[common.ComponentEngine]
-	if engine.Parameters == nil || engine.Parameters.Raw == nil {
-		return false
-	}
 	var params components.MariadbParameters
-	if err := json.Unmarshal(engine.Parameters.Raw, &params); err != nil {
-		return true
+	if engine := in.Spec.Components[common.ComponentEngine]; engine.Parameters != nil && engine.Parameters.Raw != nil {
+		if err := json.Unmarshal(engine.Parameters.Raw, &params); err != nil {
+			return true
+		}
 	}
-	return params.StorageReclaimPolicy != "" && params.StorageReclaimPolicy != components.StorageReclaimDelete
+	if params.StorageReclaimPolicy == "" {
+		return in.Spec.DeletionPolicy == corev1alpha1.InstanceDeletionPolicyOrphan
+	}
+	return params.StorageReclaimPolicy != components.StorageReclaimDelete
 }
 
 // releaseCredentialSecrets removes the Instance's ownership of the credential

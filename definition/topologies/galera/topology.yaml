@@ -295,6 +295,11 @@ ui:
                 value: "Retain"
               - label: "Delete"
                 value: "Delete"
+            modes:
+              edit:
+                # A default here would be saved over an unset value, which
+                # deletionPolicy Orphan relies on.
+                defaultValue: ""
         externalAccess:
           uiType: select
           path: spec.components.engine.service.serviceType

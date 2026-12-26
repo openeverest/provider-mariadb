@@ -48,11 +48,12 @@ type MariadbParameters struct {
 	// +optional
 	Configuration string `json:"configuration,omitempty"`
 	// StorageReclaimPolicy is what happens to the data volumes when the
-	// Instance is deleted. Delete, also when not set, removes them; Retain
-	// keeps them, with the credential Secrets, so that an Instance with the
-	// same name and namespace starts on the data. Covers the data and Galera
-	// state volumes of every replica. MaxScale volumes hold no data and are
-	// always removed.
+	// Instance is deleted. Delete removes them; Retain keeps them, with the
+	// credential Secrets, so that an Instance with the same name and namespace
+	// starts on the data. A set value overrides spec.deletionPolicy; when not
+	// set, they are removed unless deletionPolicy is Orphan. Covers the data
+	// and Galera state volumes of every replica. MaxScale volumes hold no data
+	// and are always removed.
 	// +optional
 	StorageReclaimPolicy StorageReclaimPolicy `json:"storageReclaimPolicy,omitempty"`
 	// Bootstrap configures where a new instance's data comes from.

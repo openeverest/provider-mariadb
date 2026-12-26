@@ -90,7 +90,7 @@ The provider chart is published as an OCI artifact:
 ```bash
 helm install provider-mariadb \
   oci://ghcr.io/openeverest/charts/provider-mariadb \
-  --version 0.4.0 \
+  --version 0.3.2 \
   --namespace everest-system
 ```
 
@@ -129,7 +129,7 @@ helm install provider-mariadb \
 Upgrade and uninstall:
 
 ```bash
-helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.4.0
+helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.3.2
 helm uninstall provider-mariadb --namespace everest-system
 ```
 
@@ -188,8 +188,13 @@ spec:
 
 | Value | Deleting the `Instance` |
 |---|---|
-| `Delete`, or unset | removes the data and Galera state volumes of every node and the root and application password Secrets |
+| `Delete` | removes the data and Galera state volumes of every node and the root and application password Secrets |
 | `Retain` | keeps all of them |
+| unset | same as `Delete`, except with `spec.deletionPolicy: Orphan`, which keeps them |
+
+A set value overrides `spec.deletionPolicy`: with `Delete`, `Orphan` does not
+keep the data. In the UI, new instances get `Delete`; editing an instance with
+no value leaves it unset.
 
 MaxScale's volumes hold no data, only its runtime configuration; the operator
 removes them with MaxScale whatever the value.
@@ -206,10 +211,10 @@ passwords. In particular:
   was the primary, check that the first one had caught up before you delete.
 - With `userSecretRef`, keep the referenced Secret or use the same passwords.
 
-`spec.deletionPolicy: Orphan` keeps the volumes and Secrets as well, and also
-the `Backup` objects, whatever `storageReclaimPolicy` says. Volumes and Secrets
-you keep are yours to delete. A physical backup restore does not depend on them:
-it sets the account passwords to those of the new `Instance`.
+`spec.deletionPolicy: Orphan` also keeps the `Backup` objects, whatever
+`storageReclaimPolicy` says. Volumes and Secrets you keep are yours to delete.
+A physical backup restore does not depend on them: it sets the account
+passwords to those of the new `Instance`.
 
 ### What an upgrade restarts
 

@@ -17,6 +17,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -456,8 +457,18 @@ func TestCleanupMariaDB_OrphanRetainsDataPVCs(t *testing.T) {
 }
 
 func TestCleanupMariaDB_StorageReclaimPolicy(t *testing.T) {
-	for policy, retained := range map[string]bool{"": false, "Delete": false, "Retain": true} {
-		t.Run("policy "+policy, func(t *testing.T) {
+	for _, tc := range []struct {
+		policy   string
+		orphan   bool
+		retained bool
+	}{
+		{policy: ""},
+		{policy: "Delete"},
+		{policy: "Retain", retained: true},
+		{policy: "Delete", orphan: true},
+		{policy: "Retain", orphan: true, retained: true},
+	} {
+		t.Run(fmt.Sprintf("policy %q orphan %t", tc.policy, tc.orphan), func(t *testing.T) {
 			pvc := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
 				return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels}}
 			}
@@ -471,14 +482,17 @@ func TestCleanupMariaDB_StorageReclaimPolicy(t *testing.T) {
 				pvc("galera-test-0", mariadbPodLabels("test")),
 			)
 			engine := h.Instance().Spec.Components[common.ComponentEngine]
-			engine.Parameters = &runtime.RawExtension{Raw: []byte(`{"storageReclaimPolicy":"` + policy + `"}`)}
+			engine.Parameters = &runtime.RawExtension{Raw: []byte(`{"storageReclaimPolicy":"` + tc.policy + `"}`)}
 			h.Instance().Spec.Components[common.ComponentEngine] = engine
+			if tc.orphan {
+				h.Instance().Spec.DeletionPolicy = corev1alpha1.InstanceDeletionPolicyOrphan
+			}
 
 			require.NoError(t, CleanupMariaDB(h.Context))
 
 			pvcs := &corev1.PersistentVolumeClaimList{}
 			require.NoError(t, h.List(pvcs))
-			if !retained {
+			if !tc.retained {
 				assert.Empty(t, pvcs.Items)
 				assert.False(t, secretExists(t, h, userSecretName("test")))
 				return
