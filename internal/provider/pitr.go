@@ -21,6 +21,7 @@ import (
 	"path"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
@@ -40,6 +41,10 @@ const (
 	// binlogPathSegment keeps archived binary logs in a directory of their own
 	// under the storage path, apart from the base backup files.
 	binlogPathSegment = "binlog"
+
+	// binlogRotationCron matches the operator, which looks for binary logs to
+	// archive every 10 minutes.
+	binlogRotationCron = "*/10 * * * *"
 )
 
 // pitrCRName is the name of the PointInTimeRecovery CR managed for an Instance.
@@ -54,6 +59,14 @@ func pitrCRName(instance string) string {
 func pitrBaseBackupName(instance string) string {
 	sum := sha1.Sum([]byte(instance + "\x00pitr-base")) //nolint:gosec
 	return "mdb-pitr-" + hex.EncodeToString(sum[:])[:12]
+}
+
+// binlogRotationName derives the name of the SqlJob that rotates the binary
+// log. The operator turns it into a CronJob, so it is bounded like the base
+// backup's name.
+func binlogRotationName(instance string) string {
+	sum := sha1.Sum([]byte(instance + "\x00binlog-rotation")) //nolint:gosec
+	return "mdb-binlog-" + hex.EncodeToString(sum[:])[:12]
 }
 
 // pitrEnabledStorage returns the single storage with PITR enabled, or nil when
@@ -109,9 +122,9 @@ func firstPhysicalSchedule(storage *corev1alpha1.InstanceBackupStorage) (*corev1
 }
 
 // SyncPITR reconciles point-in-time recovery for the Instance: it manages the
-// full base PhysicalBackup and the PointInTimeRecovery CR when a storage has
-// PITR enabled, and tears them down otherwise. While the storage is held both
-// are kept as they are, and neither is created. The MariaDB.spec
+// full base PhysicalBackup, the PointInTimeRecovery CR and the binary log
+// rotation when a storage has PITR enabled, and tears them down otherwise. While
+// the storage is held they are kept as they are, and none is created. The MariaDB.spec
 // .pointInTimeRecoveryRef overlay that actually turns on binary log archival is
 // applied in SyncMariaDB.
 func SyncPITR(c *controller.Context) error {
@@ -152,7 +165,46 @@ func SyncPITR(c *controller.Context) error {
 	if err := reconcilePITRBaseBackup(c, mdb, s3, schedule, baseName); err != nil {
 		return err
 	}
-	return reconcilePITR(c, binlogs, baseName)
+	if err := reconcilePITR(c, binlogs, baseName); err != nil {
+		return err
+	}
+	return reconcileBinlogRotation(c, mdb)
+}
+
+// reconcileBinlogRotation reconciles the SqlJob that rotates the primary's
+// binary log on a schedule. The operator archives only rotated binary logs, and
+// MariaDB rotates one by size alone (1 GiB by default), so without it a quiet
+// database would go days without anything to recover to. LOCAL keeps the
+// statement out of the binary log, so replicas do not rotate theirs.
+func reconcileBinlogRotation(c *controller.Context, mdb *mariadbv1alpha1.MariaDB) error {
+	name := binlogRotationName(c.Name())
+	job := &mariadbv1alpha1.SqlJob{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: c.Namespace()}}
+	_, err := controllerutil.CreateOrUpdate(c.Context(), c.Client(), job, func() error {
+		// These fields are immutable on the operator SqlJob.
+		if job.ResourceVersion == "" {
+			job.Labels = map[string]string{instanceLabel: c.Name()}
+			job.Spec.MariaDBRef = mariadbv1alpha1.MariaDBRef{
+				ObjectReference: mariadbv1alpha1.ObjectReference{Name: c.Name()},
+				WaitForIt:       true,
+			}
+			job.Spec.Username = "root"
+			job.Spec.PasswordSecretKeyRef = mariadbv1alpha1.SecretKeySelector{
+				LocalObjectReference: mariadbv1alpha1.LocalObjectReference{Name: rootSecretName(c.Name())},
+				Key:                  rootPasswordSecretKey,
+			}
+			job.Spec.Sql = ptr.To("FLUSH LOCAL BINARY LOGS;")
+			job.Spec.RestartPolicy = corev1.RestartPolicyNever
+		}
+		job.Spec.Schedule = &mariadbv1alpha1.Schedule{Cron: binlogRotationCron}
+		job.Spec.BackoffLimit = 1
+		job.Spec.SuccessfulJobsHistoryLimit = ptr.To[int32](0)
+		job.Spec.FailedJobsHistoryLimit = ptr.To[int32](1)
+		return controllerutil.SetControllerReference(mdb, job, c.Client().Scheme())
+	})
+	if err != nil {
+		return fmt.Errorf("reconcile binary log rotation %q: %w", name, err)
+	}
+	return nil
 }
 
 // reconcilePITRBaseBackup reconciles the scheduled operator PhysicalBackup that
@@ -236,8 +288,8 @@ func reconcilePITR(
 	return nil
 }
 
-// teardownPITR deletes the PointInTimeRecovery CR and the base PhysicalBackup
-// when PITR is no longer enabled. Absence is not an error.
+// teardownPITR deletes the PointInTimeRecovery CR, the base PhysicalBackup and
+// the binary log rotation when PITR is no longer enabled. Absence is not an error.
 func teardownPITR(c *controller.Context) error {
 	pitr := &mariadbv1alpha1.PointInTimeRecovery{}
 	if err := c.Get(pitr, pitrCRName(c.Name())); err == nil {
@@ -259,6 +311,17 @@ func teardownPITR(c *controller.Context) error {
 		}
 	} else if !apierrors.IsNotFound(err) {
 		return fmt.Errorf("get PITR base backup for teardown: %w", err)
+	}
+
+	rotation := &mariadbv1alpha1.SqlJob{}
+	if err := c.Get(rotation, binlogRotationName(c.Name())); err == nil {
+		if rotation.DeletionTimestamp.IsZero() {
+			if err := c.Delete(rotation); err != nil {
+				return fmt.Errorf("delete binary log rotation %q: %w", rotation.Name, err)
+			}
+		}
+	} else if !apierrors.IsNotFound(err) {
+		return fmt.Errorf("get binary log rotation for teardown: %w", err)
 	}
 	return nil
 }

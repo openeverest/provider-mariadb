@@ -177,6 +177,17 @@ func TestSyncPITRCreatesResources(t *testing.T) {
 	require.Len(t, base.OwnerReferences, 1)
 	assert.Equal(t, "MariaDB", base.OwnerReferences[0].Kind)
 	assert.Equal(t, "true", base.Labels[pitrBaseLabel])
+
+	// The binary log is rotated on a schedule, or nothing would be archived
+	// until it reaches max_binlog_size.
+	rotation := &mariadbv1alpha1.SqlJob{}
+	require.NoError(t, c.Get(rotation, binlogRotationName("db")))
+	require.NotNil(t, rotation.Spec.Schedule)
+	assert.False(t, rotation.Spec.Schedule.Suspend)
+	assert.Equal(t, "db", rotation.Spec.MariaDBRef.Name)
+	assert.Equal(t, rootSecretName("db"), rotation.Spec.PasswordSecretKeyRef.Name)
+	require.Len(t, rotation.OwnerReferences, 1)
+	assert.Equal(t, "MariaDB", rotation.OwnerReferences[0].Kind)
 }
 
 func TestSyncPITRUsesInstanceUIDInStoragePath(t *testing.T) {
@@ -255,11 +266,15 @@ func TestSyncPITRTeardownWhenDisabled(t *testing.T) {
 	existingBase := &mariadbv1alpha1.PhysicalBackup{
 		ObjectMeta: metav1.ObjectMeta{Name: pitrBaseBackupName("db"), Namespace: "ns"},
 	}
-	c := newPITRContext(t, in, existingPITR, existingBase)
+	existingRotation := &mariadbv1alpha1.SqlJob{
+		ObjectMeta: metav1.ObjectMeta{Name: binlogRotationName("db"), Namespace: "ns"},
+	}
+	c := newPITRContext(t, in, existingPITR, existingBase, existingRotation)
 
 	require.NoError(t, SyncPITR(c))
 	assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.PointInTimeRecovery{}, pitrCRName("db"))))
 	assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.PhysicalBackup{}, pitrBaseBackupName("db"))))
+	assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.SqlJob{}, binlogRotationName("db"))))
 }
 
 func TestDesiredPITRRef(t *testing.T) {

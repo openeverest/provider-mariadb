@@ -219,6 +219,7 @@ rules:
   - physicalbackups
   - pointintimerecoveries
   - restores
+  - sqljobs
   verbs:
   - create
   - delete
