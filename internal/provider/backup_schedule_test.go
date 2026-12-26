@@ -25,6 +25,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -361,6 +362,55 @@ func TestSyncBackupScheduledRunRecordsObject(t *testing.T) {
 	stored := &backupv1alpha1.Backup{}
 	require.NoError(t, c.Get(stored, mirrored.Name))
 	assert.Equal(t, key, stored.Annotations[backupObjectKeyAnnotation])
+}
+
+// The Job of a scheduled run can start seconds or minutes after the time in the
+// file name, and the PITR base backup writes a file next to it, at the same time
+// or a second apart.
+func TestSyncScheduledPhysicalBackupRecordsItsOwnObject(t *testing.T) {
+	started := metav1.Date(2026, 12, 26, 21, 40, 26, 0, time.UTC)
+	completed := metav1.NewTime(started.Add(6 * time.Second))
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc-20261226213719", Namespace: "ns"},
+		Status: batchv1.JobStatus{
+			StartTime:      &started,
+			CompletionTime: &completed,
+			Conditions: []batchv1.JobCondition{{
+				Type:   batchv1.JobComplete,
+				Status: corev1.ConditionTrue,
+			}},
+		},
+	}
+	mirrored := &backupv1alpha1.Backup{
+		ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: "ns"},
+		Spec: backupv1alpha1.BackupSpec{
+			Origin: backupv1alpha1.BackupOrigin{
+				Type:        backupv1alpha1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+			},
+			ClassRef:     commonv1alpha1.ObjectRef{Name: "mariadb"},
+			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ScheduleName: "daily",
+			Parameters:   &runtime.RawExtension{Raw: []byte(`{"type":"physical"}`)},
+		},
+		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+	}
+	scheduled := &mariadbv1alpha1.PhysicalBackup{ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc", Namespace: "ns"}}
+	scheduled.Spec.Compression = mariadbv1alpha1.CompressGzip
+	key := dbStoragePath + "/physicalbackup-20261226213719.xb.gz"
+	withBackupDataClient(t,
+		dbStoragePath+"/physicalbackup-20261226213620.xb.gz",
+		dbStoragePath+"/physicalbackup-20261226213719.xb",
+		key,
+		dbStoragePath+"/physicalbackup-20261226213720.xb.gz",
+	)
+	c := newContextForInstance(t, testInstance(), job, mirrored, scheduled,
+		s3BackupStorage("s3", "https://minio.example.com:9000"))
+
+	status, err := (&MariaDBProvider{}).SyncBackup(c, mirrored)
+	require.NoError(t, err)
+	assert.Equal(t, backupv1alpha1.BackupStateSucceeded, status.State)
+	assert.Equal(t, key, mirrored.Annotations[backupObjectKeyAnnotation])
 }
 
 func TestPruneMirroredScheduledBackups(t *testing.T) {
