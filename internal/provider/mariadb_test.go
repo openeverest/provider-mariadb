@@ -455,6 +455,42 @@ func TestCleanupMariaDB_OrphanRetainsDataPVCs(t *testing.T) {
 	assert.True(t, secretExists(t, h, rootSecretName("test")))
 }
 
+func TestCleanupMariaDB_StorageReclaimPolicy(t *testing.T) {
+	for policy, retained := range map[string]bool{"": false, "Delete": false, "Retain": true} {
+		t.Run("policy "+policy, func(t *testing.T) {
+			pvc := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
+				return &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels}}
+			}
+			// Copied from userSecretRef, so owned by the Instance.
+			copied := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+				Name: userSecretName("test"), Namespace: "default",
+				OwnerReferences: []metav1.OwnerReference{{APIVersion: "core.openeverest.io/v1alpha1", Kind: "Instance", Name: "test", UID: "uid"}},
+			}}
+			h := newSyncHarness(t, "galera", nil, copied,
+				pvc("storage-test-0", mariadbPodLabels("test")),
+				pvc("galera-test-0", mariadbPodLabels("test")),
+			)
+			engine := h.Instance().Spec.Components[common.ComponentEngine]
+			engine.Parameters = &runtime.RawExtension{Raw: []byte(`{"storageReclaimPolicy":"` + policy + `"}`)}
+			h.Instance().Spec.Components[common.ComponentEngine] = engine
+
+			require.NoError(t, CleanupMariaDB(h.Context))
+
+			pvcs := &corev1.PersistentVolumeClaimList{}
+			require.NoError(t, h.List(pvcs))
+			if !retained {
+				assert.Empty(t, pvcs.Items)
+				assert.False(t, secretExists(t, h, userSecretName("test")))
+				return
+			}
+			assert.Len(t, pvcs.Items, 2)
+			secret := &corev1.Secret{}
+			require.NoError(t, h.Get(secret, userSecretName("test")))
+			assert.Empty(t, secret.OwnerReferences, "garbage collection must not remove a retained Secret")
+		})
+	}
+}
+
 func secretExists(t *testing.T, h *syncHarness, name string) bool {
 	t.Helper()
 	exists, err := h.Exists(&corev1.Secret{}, name)

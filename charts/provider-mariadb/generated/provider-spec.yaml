@@ -54,6 +54,15 @@ spec:
                 `configuration` is the conventional engine-config property name across providers;
                 the content is passed verbatim to the operator's spec.myCnf field.
               type: string
+            storageReclaimPolicy:
+              description: |-
+                StorageReclaimPolicy is what happens to the data volumes when the
+                Instance is deleted. Delete, also when not set, removes them; Retain
+                keeps them, with the credential Secrets, so that an Instance with the
+                same name and namespace starts on the data. Covers the data and Galera
+                state volumes of every replica. MaxScale volumes hold no data and are
+                always removed.
+              type: string
           type: object
       type: mariadb
     proxy:
@@ -312,18 +321,6 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
-            deletionPolicy:
-              fieldParams:
-                defaultValue: Cascade
-                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
-                label: Data retention on deletion
-                options:
-                  - label: Delete data volumes
-                    value: Cascade
-                  - label: Keep data volumes
-                    value: Orphan
-              path: spec.deletionPolicy
-              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -355,9 +352,21 @@ spec:
                     disabled: true
               path: spec.components.engine.storage.storageClass
               uiType: select
+            storageReclaimPolicy:
+              fieldParams:
+                defaultValue: Delete
+                helperText: Keep preserves the data volumes and passwords; an instance with the same name starts on them.
+                label: Data on deletion
+                options:
+                  - label: Keep (Retain)
+                    value: Retain
+                  - label: Delete
+                    value: Delete
+              path: spec.components.engine.parameters.storageReclaimPolicy
+              uiType: select
           componentsOrder:
             - storageClass
-            - deletionPolicy
+            - storageReclaimPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -612,18 +621,6 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
-            deletionPolicy:
-              fieldParams:
-                defaultValue: Cascade
-                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
-                label: Data retention on deletion
-                options:
-                  - label: Delete data volumes
-                    value: Cascade
-                  - label: Keep data volumes
-                    value: Orphan
-              path: spec.deletionPolicy
-              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -655,9 +652,21 @@ spec:
                     disabled: true
               path: spec.components.engine.storage.storageClass
               uiType: select
+            storageReclaimPolicy:
+              fieldParams:
+                defaultValue: Delete
+                helperText: Keep preserves the data volumes and passwords; an instance with the same name starts on them.
+                label: Data on deletion
+                options:
+                  - label: Keep (Retain)
+                    value: Retain
+                  - label: Delete
+                    value: Delete
+              path: spec.components.engine.parameters.storageReclaimPolicy
+              uiType: select
           componentsOrder:
             - storageClass
-            - deletionPolicy
+            - storageReclaimPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
@@ -901,18 +910,6 @@ spec:
                   max_connections=100
               path: spec.components.engine.parameters.configuration
               uiType: text
-            deletionPolicy:
-              fieldParams:
-                defaultValue: Cascade
-                helperText: Cascade deletes the database PVCs. Orphan keeps them so the data can be recovered or a same-name Instance can reuse it.
-                label: Data retention on deletion
-                options:
-                  - label: Delete data volumes
-                    value: Cascade
-                  - label: Keep data volumes
-                    value: Orphan
-              path: spec.deletionPolicy
-              uiType: select
             externalAccess:
               fieldParams:
                 defaultValue: ClusterIP
@@ -944,9 +941,21 @@ spec:
                     disabled: true
               path: spec.components.engine.storage.storageClass
               uiType: select
+            storageReclaimPolicy:
+              fieldParams:
+                defaultValue: Delete
+                helperText: Keep preserves the data volumes and passwords; an instance with the same name starts on them.
+                label: Data on deletion
+                options:
+                  - label: Keep (Retain)
+                    value: Retain
+                  - label: Delete
+                    value: Delete
+              path: spec.components.engine.parameters.storageReclaimPolicy
+              uiType: select
           componentsOrder:
             - storageClass
-            - deletionPolicy
+            - storageReclaimPolicy
             - externalAccess
             - configuration
             - podSchedulingPolicy
