@@ -136,6 +136,9 @@ func SyncMariaDB(c *controller.Context) error {
 		// Immutable once set: keep declaring them so the apply never removes them.
 		desired.Spec.BootstrapFrom = existing.Spec.BootstrapFrom
 		desired.Spec.Storage.StorageClassName = existing.Spec.Storage.StorageClassName
+		if desired.Spec.Galera != nil && existing.Spec.Galera != nil {
+			desired.Spec.Galera.Config.VolumeClaimTemplate = existing.Spec.Galera.Config.VolumeClaimTemplate
+		}
 		approveAdditionalNames(c, existing, desired)
 		desired.Spec.UpdateStrategy.AutoUpdateDataPlane = ptr.To(approveDataPlaneUpdate(c, existing))
 		approveGaleraOptions(c, existing, desired)
@@ -276,6 +279,9 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 			GaleraSpec: mariadbv1alpha1.GaleraSpec{
 				ProviderOptions: map[string]string{galeraPCRecoveryOption: "false"},
 			},
+		}
+		if storage.StorageClassName != "" {
+			mdb.Spec.Galera.Config.VolumeClaimTemplate = galeraConfigVolume(storage.StorageClassName)
 		}
 	}
 	if replication {
