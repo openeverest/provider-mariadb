@@ -138,6 +138,7 @@ func SyncMariaDB(c *controller.Context) error {
 		desired.Spec.Storage.StorageClassName = existing.Spec.Storage.StorageClassName
 		approveAdditionalNames(c, existing, desired)
 		desired.Spec.UpdateStrategy.AutoUpdateDataPlane = ptr.To(approveDataPlaneUpdate(c, existing))
+		approveGaleraOptions(c, existing, desired)
 	}
 	if desired.Spec.BootstrapFrom != nil &&
 		desired.Spec.BootstrapFrom.BackupContentType == mariadbv1alpha1.BackupContentTypePhysical {
@@ -270,7 +271,12 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 	// The operator adds these to the pod template only, never to the selectors.
 	mdb.Spec.PodMetadata = &mariadbv1alpha1.Metadata{Labels: c.PodLabels(common.ComponentEngine)}
 	if galera {
-		mdb.Spec.Galera = &mariadbv1alpha1.Galera{Enabled: true}
+		mdb.Spec.Galera = &mariadbv1alpha1.Galera{
+			Enabled: true,
+			GaleraSpec: mariadbv1alpha1.GaleraSpec{
+				ProviderOptions: map[string]string{galeraPCRecoveryOption: "false"},
+			},
+		}
 	}
 	if replication {
 		mdb.Spec.Replication = &mariadbv1alpha1.Replication{

@@ -233,6 +233,19 @@ kubectl patch instance my-db --type merge \
 Set `spec.maintenance.autoApproveUpTo: RollingRestart` to let such updates run
 without approval. Standalone instances have no sidecars and are never held.
 
+Galera clusters created before this release also ask to approve
+`galera-full-outage-recovery`. Until it is applied, a cluster whose nodes all
+stop at the same time may come back with a node that can never rejoin. New
+clusters have it from the start.
+
+If a cluster is already in that state, approve the update and then:
+
+1. Set `spec.galera.recovery.forceClusterBootstrapInPod` on the `MariaDB` object
+   to the pod with the latest data, for example `my-db-0`. The highest `seqno`
+   in `status.galeraRecovery` shows which one it is.
+2. Delete all pods of the cluster.
+3. Once every node is ready, unset the field.
+
 A pre-upgrade hook checks every `Instance` before the chart is upgraded. It
 fails the upgrade when a cluster's sidecars are older than the new operator
 supports — approve the pending update and wait for it to finish, then retry —

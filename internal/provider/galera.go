@@ -15,8 +15,11 @@
 package provider
 
 import (
+	"maps"
+
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
@@ -33,6 +36,16 @@ const (
 	// primaryServiceSuffix is appended to the instance name to form the operator's
 	// primary Service (<name>-primary), which routes writes to the current primary.
 	primaryServiceSuffix = "-primary"
+
+	// galeraPCRecoveryOption lets nodes that all stopped at once form a cluster
+	// again on their own. That cluster has no valid state UUID, so a node that
+	// needs a state transfer can never join it. With the option off the operator
+	// recovers the cluster instead, from the node with the latest data. See
+	// https://github.com/mariadb-operator/mariadb-operator/issues/1946.
+	galeraPCRecoveryOption = "pc.recovery"
+
+	// galeraRecoveryToken approves galeraPCRecoveryOption for a running cluster.
+	galeraRecoveryToken = "galera-full-outage-recovery"
 )
 
 // isGaleraTopology reports whether the Instance selects the Galera HA topology.
@@ -86,5 +99,23 @@ func defaultHAAffinity(instanceName string) *mariadbv1alpha1.AffinityConfig {
 				},
 			},
 		},
+	}
+}
+
+// approveGaleraOptions keeps the Galera options of a running cluster until a
+// change is approved: the operator restarts every node to apply them. An
+// approved data-plane update restarts them anyway, so it carries the change.
+func approveGaleraOptions(c *controller.Context, existing, desired *mariadbv1alpha1.MariaDB) {
+	if existing.Spec.Galera == nil || desired.Spec.Galera == nil ||
+		maps.Equal(existing.Spec.Galera.ProviderOptions, desired.Spec.Galera.ProviderOptions) {
+		return
+	}
+	if ptr.Deref(desired.Spec.UpdateStrategy.AutoUpdateDataPlane, false) {
+		return
+	}
+	if !c.RequestMaintenance(galeraRecoveryToken,
+		"Let the cluster recover after all its nodes stop at once (rolling restart)",
+		controller.MaintenanceRollingRestart) {
+		desired.Spec.Galera.ProviderOptions = maps.Clone(existing.Spec.Galera.ProviderOptions)
 	}
 }

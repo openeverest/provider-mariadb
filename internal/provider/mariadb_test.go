@@ -319,7 +319,9 @@ func TestToApplyObject_OnlyDeclaresProviderFields(t *testing.T) {
 			spec := obj.Object["spec"].(map[string]any)
 			switch topology {
 			case "galera":
-				assert.Equal(t, map[string]any{"enabled": true}, spec["galera"])
+				assert.Equal(t, map[string]any{
+					"enabled": true, "providerOptions": map[string]any{"pc.recovery": "false"},
+				}, spec["galera"])
 			case "replication":
 				assert.Equal(t, map[string]any{"enabled": true, "semiSyncBootAsReplica": true}, spec["replication"])
 			}
