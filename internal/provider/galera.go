@@ -18,6 +18,8 @@ import (
 	"maps"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -117,5 +119,20 @@ func approveGaleraOptions(c *controller.Context, existing, desired *mariadbv1alp
 		"Let the cluster recover after all its nodes stop at once (rolling restart)",
 		controller.MaintenanceRollingRestart) {
 		desired.Spec.Galera.ProviderOptions = maps.Clone(existing.Spec.Galera.ProviderOptions)
+	}
+}
+
+// galeraConfigVolume returns the operator's default volume for the Galera
+// configuration files with the Instance's storage class. Left to the operator,
+// it uses the cluster's default class, and stays pending when there is none.
+func galeraConfigVolume(storageClass string) *mariadbv1alpha1.VolumeClaimTemplate {
+	return &mariadbv1alpha1.VolumeClaimTemplate{
+		PersistentVolumeClaimSpec: mariadbv1alpha1.PersistentVolumeClaimSpec{
+			StorageClassName: ptr.To(storageClass),
+			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+			Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("100Mi")},
+			},
+		},
 	}
 }

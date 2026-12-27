@@ -19,6 +19,9 @@ import (
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
@@ -140,4 +143,33 @@ func TestValidateReferences_TopologyImmutable(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSyncMariaDB_GaleraConfigVolumeStorageClass(t *testing.T) {
+	class := func(mdb *mariadbv1alpha1.MariaDB) *string {
+		template := mdb.Spec.Galera.Config.VolumeClaimTemplate
+		if template == nil {
+			return nil
+		}
+		return template.StorageClassName
+	}
+	sync := func(t *testing.T, storageClass *string, objs ...client.Object) *mariadbv1alpha1.MariaDB {
+		t.Helper()
+		h := newSyncHarness(t, "galera", nil, objs...)
+		engine := h.Instance().Spec.Components[common.ComponentEngine]
+		engine.Storage = &corev1alpha1.Storage{Size: resource.MustParse("10Gi"), StorageClass: storageClass}
+		h.Instance().Spec.Components[common.ComponentEngine] = engine
+		require.NoError(t, SyncMariaDB(h.Context))
+		require.NoError(t, SyncMariaDB(h.Context), "a later sync must keep it declared")
+		mdb := &mariadbv1alpha1.MariaDB{}
+		require.NoError(t, h.Get(mdb, h.Name()))
+		return mdb
+	}
+
+	assert.Equal(t, ptr.To("fast"), class(sync(t, ptr.To("fast"))), "a new cluster uses the Instance's class")
+	assert.Nil(t, class(sync(t, nil)), "no class chosen")
+
+	existing := existingMariaDB(true)
+	existing.Spec.Galera.Config.VolumeClaimTemplate = galeraConfigVolume("old")
+	assert.Equal(t, ptr.To("old"), class(sync(t, ptr.To("fast"), existing)), "the template is immutable")
 }
