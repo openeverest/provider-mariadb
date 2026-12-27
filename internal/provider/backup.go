@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
@@ -245,7 +246,7 @@ func (p *MariaDBProvider) SyncBackup(
 				WaitForIt:       true,
 			}
 			opBackup.Spec.Storage = mariadbv1alpha1.BackupStorage{S3: s3}
-			applyLogicalBackupParameters(&opBackup.Spec, params)
+			applyLogicalBackupParameters(&opBackup.Spec, params, isGaleraTopology(c))
 		}
 		return controllerutil.SetControllerReference(backup, opBackup, c.Client().Scheme())
 	}); err != nil {
@@ -263,11 +264,17 @@ func (p *MariaDBProvider) SyncBackup(
 
 // applyLogicalBackupParameters applies the decoded parameters onto the operator
 // (logical) Backup spec.
-func applyLogicalBackupParameters(spec *mariadbv1alpha1.BackupSpec, params mariadbbackup.MariadbBackupParameters) {
+func applyLogicalBackupParameters(spec *mariadbv1alpha1.BackupSpec, params mariadbbackup.MariadbBackupParameters, galera bool) {
 	// A dump that includes mysql.global_priv only rewrites the table on restore;
 	// without a privilege reload the server keeps serving the old in-memory
 	// accounts, and the restored users cannot log in until a restart.
 	spec.Args = []string{"--flush-privileges"}
+	// Galera replicates a dump's DROP and CREATE TABLE but not its INSERTs into
+	// the Aria tables of the mysql schema, so a restore would leave every other
+	// node without grants. Accounts and grants come from the User and Grant CRs.
+	if galera && ptr.Deref(params.IgnoreGlobalPriv, true) {
+		spec.Args = append(spec.Args, "--ignore-database=mysql")
+	}
 	spec.Databases = params.Databases
 	spec.IgnoreGlobalPriv = params.IgnoreGlobalPriv
 	if params.Compression != "" {

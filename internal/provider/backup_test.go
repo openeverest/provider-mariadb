@@ -16,6 +16,7 @@ package provider
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/openeverest/openeverest/v2/backupstorageclasses/s3"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
+	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
 
@@ -672,4 +674,27 @@ func TestCleanupBackup(t *testing.T) {
 		assert.False(t, done)
 		assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.Backup{}, "backup-1")))
 	})
+}
+
+func TestLogicalBackupSkipsSystemSchemaOnGalera(t *testing.T) {
+	const skipMySQL = "--ignore-database=mysql"
+	yes, no := true, false
+	for _, tc := range []struct {
+		name             string
+		galera           bool
+		ignoreGlobalPriv *bool
+		want             bool
+	}{
+		{name: "galera", galera: true, want: true},
+		{name: "galera, accounts excluded", galera: true, ignoreGlobalPriv: &yes, want: true},
+		{name: "galera, accounts explicitly included", galera: true, ignoreGlobalPriv: &no},
+		{name: "other topologies"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := &mariadbv1alpha1.BackupSpec{}
+			applyLogicalBackupParameters(spec, mariadbbackup.MariadbBackupParameters{IgnoreGlobalPriv: tc.ignoreGlobalPriv}, tc.galera)
+			assert.Contains(t, spec.Args, "--flush-privileges")
+			assert.Equal(t, tc.want, slices.Contains(spec.Args, skipMySQL))
+		})
+	}
 }
