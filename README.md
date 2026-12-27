@@ -679,6 +679,12 @@ spec:
               type: physical
 ```
 
+The provider rotates the primary's binary log every 10 minutes and the operator
+archives rotated logs every 10 minutes, so the end of the window is normally less
+than 20 minutes behind. That is also how much you can lose if the whole cluster is
+gone. The window ends at the last archived write, so it stays where it is while
+nothing is written.
+
 The recovery window is published on `status.backup.storages[].pitr`. Recover a
 new Instance to a target time (or the latest archived point) via
 `spec.dataSource`:
