@@ -297,7 +297,7 @@ func reconcileScheduledBackup(
 			Cron:    schedule.Cron,
 			Suspend: !schedule.Enabled,
 		}
-		applyLogicalBackupParameters(&opBackup.Spec, params)
+		applyLogicalBackupParameters(&opBackup.Spec, params, isGaleraTopology(c))
 		return controllerutil.SetControllerReference(mdb, opBackup, c.Client().Scheme())
 	})
 	if err != nil {

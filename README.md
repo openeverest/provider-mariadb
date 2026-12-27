@@ -598,6 +598,23 @@ per backup via the `type` parameter:
   seeding a new Instance from `spec.dataSource` (in-place restore is not
   supported by the engine for physical backups).
 
+A logical backup of a `galera` Instance leaves out the `mysql` system schema:
+Galera does not replicate the rows a restore writes to it, so only one node would
+keep its grants. Accounts and grants are left as they are by an in-place restore.
+Ones created by hand are not carried over to a new Instance; create them there,
+or use a physical backup. Setting `ignoreGlobalPriv: false` includes the schema
+again.
+
+Restoring a backup taken before this was the case still removes grants on the
+other nodes. To put them back, run this on any node:
+
+```sql
+GRANT SELECT, UPDATE, DELETE ON mysql.global_priv TO `mariadb.sys`@localhost;
+```
+
+then delete the Instance's `grants.k8s.mariadb.com` objects. They are created
+again, along with the grants.
+
 Point-in-time recovery builds on physical backups plus binary log archival; see
 [Point-in-time recovery](#point-in-time-recovery) below.
 
