@@ -386,10 +386,7 @@ func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (con
 	job := &batchv1.Job{}
 	if err := c.Get(job, backup.Name); err != nil {
 		if apierrors.IsNotFound(err) {
-			return controller.BackupExecutionStatus{
-				State:   backupv1alpha1.BackupStatePending,
-				Message: "Waiting for scheduled backup Job",
-			}, nil
+			return scheduledRunWithoutJob(backup), nil
 		}
 		return controller.BackupExecutionStatus{}, fmt.Errorf("get scheduled backup Job: %w", err)
 	}
@@ -405,6 +402,27 @@ func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (con
 		}
 	}
 	return exec, nil
+}
+
+// scheduledRunWithoutJob reports a scheduled backup whose Job is gone. The
+// CronJob keeps only the last few Jobs, while the backup stays usable until its
+// retention ends, so a finished backup keeps its result.
+func scheduledRunWithoutJob(backup *backupv1alpha1.Backup) controller.BackupExecutionStatus {
+	exec := controller.BackupExecutionStatus{
+		State:             backup.Status.State,
+		Message:           backup.Status.Message,
+		OperatorBackupRef: backup.Status.OperatorBackupRef,
+	}
+	switch {
+	case exec.State == backupv1alpha1.BackupStateSucceeded, exec.State == backupv1alpha1.BackupStateFailed:
+	case backup.Annotations[backupObjectKeyAnnotation] != "":
+		// The object is recorded only after the run succeeded. Earlier releases
+		// moved such backups back to Pending.
+		exec.State, exec.Message = backupv1alpha1.BackupStateSucceeded, ""
+	default:
+		exec.State, exec.Message = backupv1alpha1.BackupStatePending, "Waiting for scheduled backup Job"
+	}
+	return exec
 }
 
 func recordScheduledBackupObject(
