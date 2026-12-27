@@ -450,3 +450,34 @@ func TestCleanupBackupScheduledRunIsNoop(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, done)
 }
+
+// The CronJob deletes old Jobs long before the backups expire, and every Backup
+// is synced again when the provider restarts.
+func TestSyncBackupScheduledRunWithoutJob(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state     backupv1alpha1.BackupState
+		objectKey string
+		want      backupv1alpha1.BackupState
+	}{
+		"succeeded":                        {state: backupv1alpha1.BackupStateSucceeded, want: backupv1alpha1.BackupStateSucceeded},
+		"failed":                           {state: backupv1alpha1.BackupStateFailed, want: backupv1alpha1.BackupStateFailed},
+		"moved back by an earlier release": {state: backupv1alpha1.BackupStatePending, objectKey: "db/backup.sql", want: backupv1alpha1.BackupStateSucceeded},
+		"never finished":                   {state: backupv1alpha1.BackupStatePending, want: backupv1alpha1.BackupStatePending},
+	} {
+		t.Run(name, func(t *testing.T) {
+			backup := &backupv1alpha1.Backup{
+				ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc-1", Namespace: "ns"},
+				Spec:       backupv1alpha1.BackupSpec{ScheduleName: "daily"},
+				Status:     backupv1alpha1.BackupStatus{State: tc.state},
+			}
+			if tc.objectKey != "" {
+				backup.Annotations = map[string]string{backupObjectKeyAnnotation: tc.objectKey}
+			}
+			c := newContextForInstance(t, testInstance(), backup)
+
+			status, err := (&MariaDBProvider{}).SyncBackup(c, backup)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, status.State)
+		})
+	}
+}
