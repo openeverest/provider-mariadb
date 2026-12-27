@@ -329,6 +329,12 @@ func instanceSeededFromPITR(target backupv1alpha1.RecoveryTarget, date *metav1.T
 func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 	sourcePITR := &mariadbv1alpha1.PointInTimeRecovery{
 		ObjectMeta: metav1.ObjectMeta{Name: pitrCRName("src"), Namespace: "ns"},
+		Spec: mariadbv1alpha1.PointInTimeRecoverySpec{
+			PhysicalBackupRef: mariadbv1alpha1.LocalObjectReference{Name: "base"},
+			PointInTimeRecoveryStorage: mariadbv1alpha1.PointInTimeRecoveryStorage{
+				S3: &mariadbv1alpha1.S3{Prefix: "ns/src/binlog"},
+			},
+		},
 	}
 
 	t.Run("date target sets the recovery time and physical content type", func(t *testing.T) {
@@ -341,10 +347,37 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 		require.NotNil(t, bootstrap)
 		assert.Equal(t, "src", sourceInstance)
 		require.NotNil(t, bootstrap.PointInTimeRecoveryRef)
-		assert.Equal(t, pitrCRName("src"), bootstrap.PointInTimeRecoveryRef.Name)
+		assert.Equal(t, importedPITRName("db"), bootstrap.PointInTimeRecoveryRef.Name)
 		assert.Equal(t, mariadbv1alpha1.BackupContentTypePhysical, bootstrap.BackupContentType)
 		require.NotNil(t, bootstrap.TargetRecoveryTime)
 		assert.Equal(t, date.UTC(), bootstrap.TargetRecoveryTime.UTC())
+
+		// Missing binary logs must fail the recovery, not shorten it.
+		pitr := &mariadbv1alpha1.PointInTimeRecovery{}
+		require.NoError(t, c.Get(pitr, importedPITRName("db")))
+		assert.True(t, pitr.Spec.StrictMode)
+		assert.Equal(t, "base", pitr.Spec.PhysicalBackupRef.Name)
+		assert.Equal(t, "ns/src/binlog", pitr.Spec.PointInTimeRecoveryStorage.S3.Prefix)
+		assert.Equal(t, "db", metav1.GetControllerOf(pitr).Name)
+	})
+
+	t.Run("date after the source's window is a data source error", func(t *testing.T) {
+		latest := time.Date(2026, 2, 20, 18, 0, 0, 0, time.UTC)
+		source := sourcePITR.DeepCopy()
+		source.Status.LastRecoverableTime = ptr.To(latest.Format(time.RFC3339))
+		for offset, wantErr := range map[time.Duration]bool{-time.Second: false, 0: false, time.Second: true} {
+			date := metav1.NewTime(latest.Add(offset))
+			c := newPITRContext(t, instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, &date), source)
+
+			_, _, err := resolveBootstrapFrom(c)
+			if !wantErr {
+				require.NoError(t, err)
+				continue
+			}
+			var dsErr *controller.DataSourceConfigError
+			require.ErrorAs(t, err, &dsErr)
+			assert.Contains(t, dsErr.Message, "2026-02-20T18:00:00Z")
+		}
 	})
 
 	t.Run("latest target leaves the recovery time unset", func(t *testing.T) {
@@ -355,6 +388,8 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, bootstrap)
 		assert.Nil(t, bootstrap.TargetRecoveryTime)
+		// "latest" targets the current time, which a strict recovery never accepts.
+		assert.Equal(t, pitrCRName("src"), bootstrap.PointInTimeRecoveryRef.Name)
 	})
 
 	t.Run("waits for the source PITR CR", func(t *testing.T) {

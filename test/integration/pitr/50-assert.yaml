@@ -1,5 +1,7 @@
 # The provider seeds the new cluster via point-in-time recovery: the MariaDB CR
-# references the source PointInTimeRecovery object in bootstrapFrom.
+# references its own strict PointInTimeRecovery in bootstrapFrom, so that a date
+# the archived binary logs don't reach fails instead of restoring less. The name
+# is derived from the Instance's.
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: MariaDB
 metadata:
@@ -7,4 +9,11 @@ metadata:
 spec:
   bootstrapFrom:
     pointInTimeRecoveryRef:
-      name: pitr-source-pitr
+      name: mdb-dr-9f13e9eb619c
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PointInTimeRecovery
+metadata:
+  name: mdb-dr-9f13e9eb619c
+spec:
+  strictMode: true

@@ -35,8 +35,8 @@ import (
 )
 
 // importedPITRName derives the name of the operator PhysicalBackup and
-// PointInTimeRecovery that describe, to the operator, the imported stream an
-// Instance is recovered from. Like pitrBaseBackupName it is short and opaque.
+// PointInTimeRecovery that describe, to the operator, the stream an Instance is
+// recovered from when it is not the source Instance's own object. Like pitrBaseBackupName it is short and opaque.
 func importedPITRName(instance string) string {
 	sum := sha1.Sum([]byte(instance + "\x00pitr-import")) //nolint:gosec
 	return "mdb-dr-" + hex.EncodeToString(sum[:])[:12]
@@ -93,6 +93,8 @@ func importedPointInTimeRecovery(
 	if _, err := controllerutil.CreateOrUpdate(c.Context(), c.Client(), pitr, func() error {
 		pitr.Spec.PhysicalBackupRef = mariadbv1alpha1.LocalObjectReference{Name: name}
 		pitr.Spec.PointInTimeRecoveryStorage = mariadbv1alpha1.PointInTimeRecoveryStorage{S3: binlogs}
+		// See reconcileStrictPITR.
+		pitr.Spec.StrictMode = pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate
 		return controllerutil.SetControllerReference(c.Instance(), pitr, c.Client().Scheme())
 	}); err != nil {
 		return nil, fmt.Errorf("reconcile imported PointInTimeRecovery %q: %w", name, err)
