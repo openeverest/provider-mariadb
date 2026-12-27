@@ -24,7 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
-	"github.com/openeverest/openeverest/v2/provider-runtime/conformance"
+	"github.com/openeverest/openeverest/provider-runtime/v2/conformance"
 )
 
 // The probes set one field at a time, and some fields only apply while another
@@ -32,7 +32,7 @@ import (
 // Other entries take values the probes cannot generate.
 var gatedPaths = map[string]string{
 	"spec.components.proxy.replicas":                         "applied only while the proxy is enabled",
-	"spec.components.proxy.service.serviceType":              "applied only while the proxy is enabled",
+	"spec.components.proxy.service.type":                     "applied only while the proxy is enabled",
 	"spec.components.engine.parameters.storageReclaimPolicy": "consumed during provider cleanup instead of applied to an operator resource",
 	// The probe can only set an invented string, which Validate rejects;
 	// TestBuildTLS covers every mode.

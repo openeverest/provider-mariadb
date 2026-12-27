@@ -161,7 +161,7 @@ ui:
             int: true
         externalAccess:
           uiType: select
-          path: spec.components.proxy.service.serviceType
+          path: spec.components.proxy.service.type
           fieldParams:
             label: "External access"
             defaultValue: "ClusterIP"
@@ -302,7 +302,7 @@ ui:
                 defaultValue: ""
         externalAccess:
           uiType: select
-          path: spec.components.engine.service.serviceType
+          path: spec.components.engine.service.type
           fieldParams:
             label: "External access"
             defaultValue: "ClusterIP"

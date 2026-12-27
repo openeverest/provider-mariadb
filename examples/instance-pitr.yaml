@@ -47,7 +47,7 @@ spec:
             enabled: true
             cron: "0 * * * *"
             retention:
-              type: time
+              type: Time
               duration: 1d
             parameters:
               type: physical

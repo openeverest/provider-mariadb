@@ -12,7 +12,7 @@
 #   4. Write row 43, record the server time as the recovery target, write row
 #      44, and wait until binary log archival covers the target.
 #   5. Seed a new 3-node replication Instance via spec.dataSource type
-#      PointInTime (recoveryTarget date); the provider wires
+#      PointInTime (recoveryTarget Date); the provider wires
 #      MariaDB.spec.bootstrapFrom.pointInTimeRecoveryRef.
 #   6. Assert the recovered cluster comes up Ready with DataSourceReady, and
 #      every node holds rows 42 and 43 but not 44 (written after the target).

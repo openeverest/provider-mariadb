@@ -6,11 +6,13 @@
 #
 # Fields:
 #   displayName/description: human-readable metadata.
-#   supportsImport: advertise backup import capability to BackupImport validation.
+#   backupImport: Supported when BackupImport can discover the class's backups
+#     in a storage, None (the default) otherwise.
 #   backupStorageClasses: BackupStorageClasses the engine writes to, with their
 #     auth modes, the parameters it supports (parametersSchema narrows the
 #     storage class's schema) and the spec.tls settings it honours (tls).
-#   providerManaged.supportsPITR: advertise PITR capability to Restore validation.
+#   providerManaged.pitr: Supported when the engine does point-in-time recovery,
+#     None (the default) otherwise. Instance and Restore validation read it.
 #   providerManaged.limits: caps the runtime enforces against Instance.spec.backup.
 #     maxStorages, maxPITREnabledStorages, maxSchedulesPerStorage — unset means unlimited.
 #   parametersSchema.openAPIV3Schema / restoreParametersSchema.openAPIV3Schema:
@@ -29,7 +31,7 @@ description: |
   Instance from spec.dataSource; in-place restore is not supported by the engine
   for physical backups). Backups already in a storage, such as those of a
   deleted Instance, can be imported with a BackupImport.
-supportsImport: true
+backupImport: Supported
 backupStorageClasses:
   - name: s3
     authModes:
@@ -41,7 +43,7 @@ backupStorageClasses:
       insecureSkipVerify: None
 
 providerManaged:
-  supportsPITR: true
+  pitr: Supported
   limits:
     # The mariadb-operator archives binary logs from the single primary of the
     # asynchronous replication topology, so at most one storage may enable PITR.

@@ -25,10 +25,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
 )
@@ -37,7 +37,7 @@ func physicalBackup(name string) *backupv1alpha1.Backup {
 	return &backupv1alpha1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns"},
 		Spec: backupv1alpha1.BackupSpec{
-			Origin:     backupv1alpha1.BackupOrigin{
+			Origin: backupv1alpha1.BackupOrigin{
 				Type:        backupv1alpha1.BackupOriginTypeInstance,
 				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
 			},

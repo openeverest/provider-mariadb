@@ -17,7 +17,7 @@ spec:
           name: import-source
         storageRef:
           name: import-s3
-      recoveryTarget: date
+      recoveryTarget: Date
       date: __TARGET__
   topology:
     type: replication

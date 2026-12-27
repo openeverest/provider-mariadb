@@ -29,8 +29,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -133,7 +133,7 @@ func TestDesiredMaxScale_FollowsProxyAndEngine(t *testing.T) {
 	c := newProxyContext(t, "replication", `{"tls":{"mode":"requireTLS"}}`, `{"enabled":true}`)
 	proxy := c.Instance().Spec.Components[common.ComponentProxy]
 	proxy.Replicas = ptr.To(int32(3))
-	proxy.Service = &corev1alpha1.Service{ServiceType: corev1.ServiceTypeLoadBalancer}
+	proxy.Service = &corev1alpha1.Service{Type: corev1.ServiceTypeLoadBalancer}
 	c.Instance().Spec.Components[common.ComponentProxy] = proxy
 
 	mxs, err := desiredMaxScale(c)

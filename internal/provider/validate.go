@@ -28,10 +28,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract/definitions"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	"github.com/openeverest/openeverest/api/v2/contract/definitions"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -241,8 +241,8 @@ func validateEngineReplicas(in *corev1alpha1.Instance) field.ErrorList {
 // validateServiceAndScheduling checks a component's Service type and affinity against the operator's.
 func validateServiceAndScheduling(path *field.Path, component corev1alpha1.ComponentSpec) field.ErrorList {
 	var errs field.ErrorList
-	if svc := component.Service; svc != nil && svc.ServiceType != "" && !slices.Contains(supportedServiceTypes, svc.ServiceType) {
-		errs = append(errs, field.NotSupported(path.Child("service", "serviceType"), svc.ServiceType, supportedServiceTypes))
+	if svc := component.Service; svc != nil && svc.Type != "" && !slices.Contains(supportedServiceTypes, svc.Type) {
+		errs = append(errs, field.NotSupported(path.Child("service", "type"), svc.Type, supportedServiceTypes))
 	}
 	if policy := component.SchedulingPolicy; policy != nil && policy.Affinity != nil && policy.Affinity.PodAffinity != nil {
 		errs = append(errs, field.Forbidden(path.Child("schedulingPolicy", "affinity", "podAffinity"),

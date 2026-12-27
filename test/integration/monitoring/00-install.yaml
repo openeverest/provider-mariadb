@@ -8,7 +8,7 @@ spec:
   controllerName: test.openeverest.io/provider-mariadb-it
   extensionManaged:
     requires:
-      metrics: true
+      metrics: {}
   authModes:
     - name: Anonymous
   destinationParametersSchema:
@@ -29,7 +29,7 @@ spec:
   controllerName: test.openeverest.io/provider-mariadb-it
   extensionManaged:
     requires:
-      metrics: true
+      metrics: {}
   authModes:
     - name: Anonymous
   destinationParametersSchema:

@@ -370,7 +370,7 @@ spec:
                   "name":"minute",
                   "enabled":true,
                   "cron":"*/1 * * * *",
-                  "retention":{"type":"count","count":1},
+                  "retention":{"type":"Count","count":1},
                   "parameters":{"type":"logical"}
                 }]}]'
               deadline=$(( $(date +%s) + 600 ))

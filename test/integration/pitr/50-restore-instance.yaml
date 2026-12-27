@@ -19,7 +19,7 @@ spec:
           name: pitr-source
         storageRef:
           name: seaweedfs-s3
-      recoveryTarget: date
+      recoveryTarget: Date
       date: __TARGET__
   topology:
     type: replication

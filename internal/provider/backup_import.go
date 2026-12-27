@@ -37,8 +37,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
+
+	"github.com/openeverest/provider-mariadb/internal/openeverestcompat"
 )
 
 const (
@@ -81,7 +83,7 @@ type importS3Client interface {
 var newImportS3Client = func(
 	ctx context.Context, c client.Client, storage *backupv1alpha1.BackupStorage,
 ) (importS3Client, error) {
-	return controller.NewS3Client(ctx, c, storage)
+	return openeverestcompat.NewS3Client(ctx, c, storage)
 }
 
 // storedObject is an object found under the storage's prefix, keyed relative

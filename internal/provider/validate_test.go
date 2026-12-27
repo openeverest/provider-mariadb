@@ -24,10 +24,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -201,9 +201,9 @@ func TestValidate(t *testing.T) {
 			name:    "unsupported engine service type",
 			fixture: standaloneFixture,
 			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: corev1.ServiceTypeExternalName}
+				c.Service = &corev1alpha1.Service{Type: corev1.ServiceTypeExternalName}
 			}),
-			want: []string{"spec.components[engine].service.serviceType"},
+			want: []string{"spec.components[engine].service.type"},
 		},
 		{
 			name:    "engine node affinity",
@@ -274,9 +274,9 @@ func TestValidate(t *testing.T) {
 			name:    "unsupported proxy service type",
 			fixture: galeraFixture,
 			mutate: component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: corev1.ServiceTypeExternalName}
+				c.Service = &corev1alpha1.Service{Type: corev1.ServiceTypeExternalName}
 			}),
-			want: []string{"spec.components[proxy].service.serviceType"},
+			want: []string{"spec.components[proxy].service.type"},
 		},
 		{name: "TLS required", fixture: standaloneFixture, mutate: tlsParameters(`{"mode":"requireTLS"}`)},
 		{name: "TLS disabled on galera", fixture: galeraFixture, mutate: tlsParameters(`{"mode":"disabled"}`)},

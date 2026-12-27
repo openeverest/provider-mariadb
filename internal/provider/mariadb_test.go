@@ -33,11 +33,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -75,6 +75,14 @@ func newSyncHarness(t *testing.T, topology string, components map[string]corev1a
 		in.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
 	}
 
+	// A MariaDB the test starts from is one an earlier Sync applied, so the
+	// Instance controls it: Apply refuses to take over one it doesn't.
+	for _, obj := range objs {
+		if mdb, ok := obj.(*mariadbv1alpha1.MariaDB); ok && mdb.Name == in.Name && metav1.GetControllerOf(mdb) == nil {
+			controlledByInstance(mdb, in)
+		}
+	}
+
 	h := &syncHarness{}
 	cl := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -93,6 +101,13 @@ func newSyncHarness(t *testing.T, topology string, components map[string]corev1a
 		Build()
 	h.Context = controller.NewContext(context.Background(), cl, in, common.ProviderName)
 	return h
+}
+
+// controlledByInstance makes the Instance the controller owner of obj, as Apply does
+// when it creates it.
+func controlledByInstance(obj client.Object, in *corev1alpha1.Instance) {
+	obj.SetOwnerReferences(append(obj.GetOwnerReferences(),
+		*metav1.NewControllerRef(in, corev1alpha1.GroupVersion.WithKind("Instance"))))
 }
 
 // lastSpec returns the spec of the most recent apply.
@@ -286,6 +301,7 @@ func TestSyncMariaDB_MigratesLegacyFieldOwnership(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
 		Spec:       mariadbv1alpha1.MariaDBSpec{Image: "mariadb:11.8", Replicas: 1},
 	}
+	controlledByInstance(legacy, h.Instance())
 	require.NoError(t, h.Client().Create(h.Context.Context(), legacy, client.FieldOwner(legacyFieldManager)))
 	require.NoError(t, h.Get(legacy, h.Name()))
 	require.True(t, hasLegacyUpdateManager(legacy.ManagedFields))

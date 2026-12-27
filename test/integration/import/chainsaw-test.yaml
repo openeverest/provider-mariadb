@@ -81,7 +81,7 @@ spec:
               metadata:
                 name: mariadb
               spec:
-                supportsImport: true
+                backupImport: Supported
               status:
                 (conditions[?type == 'Accepted'].status | [0]): "True"
 

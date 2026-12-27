@@ -24,9 +24,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
 // resolveBootstrapFrom builds the operator MariaDB.spec.bootstrapFrom
@@ -162,7 +162,7 @@ func resolvePointInTimeBootstrapFrom(
 	if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate && pit.Date == nil {
 		return nil, "", &controller.DataSourceConfigError{
 			Reason:  corev1alpha1.ReasonDataSourceFailed,
-			Message: "dataSource.pointInTime.date is required when recoveryTarget is \"date\"",
+			Message: "dataSource.pointInTime.date is required when recoveryTarget is \"Date\"",
 		}
 	}
 
@@ -219,7 +219,7 @@ func checkRecoverableTime(pitr *mariadbv1alpha1.PointInTimeRecovery, pit *backup
 	return &controller.DataSourceConfigError{
 		Reason: corev1alpha1.ReasonDataSourceFailed,
 		Message: fmt.Sprintf("date %s is after the latest restorable time %s of Instance %q; "+
-			"use an earlier date or recoveryTarget \"latest\"",
+			"use an earlier date or recoveryTarget \"Latest\"",
 			pit.Date.UTC().Format(time.RFC3339), latest.UTC().Format(time.RFC3339), pit.Source.InstanceRef.Name),
 	}
 }

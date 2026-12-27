@@ -576,7 +576,7 @@ spec:
       parameters:
         enabled: true
       service:
-        serviceType: LoadBalancer
+        type: LoadBalancer
 ```
 
 While the proxy is enabled, the connection Secret points at the MaxScale
@@ -649,7 +649,7 @@ spec:
             enabled: true
             cron: "0 0 * * *"
             retention:
-              type: count   # or `type: time` with `duration: 30d` (d/w/m)
+              type: Count   # or `type: Time` with `duration: 30d` (d/w/m)
               count: 7
             parameters:
               type: physical
@@ -734,7 +734,7 @@ spec:
           name: my-source-instance
         storageRef:
           name: my-s3-storage
-      recoveryTarget: date   # or "latest"
+      recoveryTarget: Date   # or "Latest"
       date: 2026-02-20T18:00:04Z
   topology:
     type: replication

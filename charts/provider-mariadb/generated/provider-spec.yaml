@@ -333,7 +333,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:
@@ -430,7 +430,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.proxy.service.serviceType
+              path: spec.components.proxy.service.type
               uiType: select
             replicas:
               fieldParams:
@@ -636,7 +636,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:
@@ -733,7 +733,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.proxy.service.serviceType
+              path: spec.components.proxy.service.type
               uiType: select
             replicas:
               fieldParams:
@@ -928,7 +928,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:

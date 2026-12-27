@@ -31,9 +31,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/components"
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -428,7 +428,7 @@ func configureService(svc *corev1alpha1.Service) *mariadbv1alpha1.ServiceTemplat
 		return nil
 	}
 
-	serviceType := svc.ServiceType
+	serviceType := svc.Type
 	if serviceType == "" {
 		serviceType = corev1.ServiceTypeClusterIP
 	}
@@ -439,10 +439,8 @@ func configureService(svc *corev1alpha1.Service) *mariadbv1alpha1.ServiceTemplat
 	if len(svc.Annotations) > 0 {
 		tmpl.Metadata = &mariadbv1alpha1.Metadata{Annotations: svc.Annotations}
 	}
-	if serviceType == corev1.ServiceTypeLoadBalancer &&
-		svc.LoadBalancerService != nil &&
-		svc.LoadBalancerService.SourceRanges != nil {
-		tmpl.LoadBalancerSourceRanges = svc.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
+	if serviceType == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerSourceRanges != nil {
+		tmpl.LoadBalancerSourceRanges = svc.LoadBalancerSourceRanges.NormalizedSourceRanges()
 	}
 	return tmpl
 }
