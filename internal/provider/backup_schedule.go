@@ -20,8 +20,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -425,9 +428,19 @@ func recordScheduledBackupObject(
 		startedAt = &job.CreationTimestamp
 	}
 	completedAt := job.Status.CompletionTime
+	if backupType == backupTypePhysical {
+		// The file name carries the time the run was scheduled, not the time the
+		// Job started, and that can be much later. Select by name instead.
+		startedAt, completedAt = nil, nil
+	}
 	keys, _, _, err := backupDataKeys(c, backup, backupType, startedAt, completedAt)
 	if err != nil {
 		return err
+	}
+	if backupType == backupTypePhysical {
+		if keys, err = scheduledPhysicalObjectKeys(c, keys, job.Name); err != nil {
+			return err
+		}
 	}
 	switch len(keys) {
 	case 0:
@@ -451,6 +464,45 @@ func recordScheduledBackupObject(
 	}
 	*backup = *latest
 	return nil
+}
+
+// scheduledPhysicalObjectKeys returns the keys written by a scheduled
+// PhysicalBackup run. The operator stamps the same time into the Job name and
+// the file name: "<PhysicalBackup>-20260102150405" writes
+// "physicalbackup-20260102150405.xb", plus the extension of its compression.
+// The PITR base backup follows the same schedule, so its file can carry the
+// same time and differ only by that extension.
+func scheduledPhysicalObjectKeys(c *controller.Context, keys []string, jobName string) ([]string, error) {
+	i := strings.LastIndex(jobName, "-")
+	if i < 0 {
+		return nil, fmt.Errorf("scheduled backup Job %q has no time in its name", jobName)
+	}
+	fileName := physicalBackupPrefix + jobName[i+1:] + ".xb"
+	var matching []string
+	for _, key := range keys {
+		if base := path.Base(key); base == fileName || strings.HasPrefix(base, fileName+".") {
+			matching = append(matching, key)
+		}
+	}
+	if len(matching) < 2 {
+		return matching, nil
+	}
+
+	opBackup := &mariadbv1alpha1.PhysicalBackup{}
+	if err := c.Get(opBackup, jobName[:i]); err != nil {
+		if apierrors.IsNotFound(err) {
+			return matching, nil
+		}
+		return nil, fmt.Errorf("get scheduled PhysicalBackup %q: %w", jobName[:i], err)
+	}
+	extension, err := opBackup.Spec.Compression.Extension()
+	if err != nil {
+		return nil, fmt.Errorf("scheduled PhysicalBackup %q: %w", opBackup.Name, err)
+	}
+	if extension != "" {
+		fileName += "." + extension
+	}
+	return slices.DeleteFunc(matching, func(key string) bool { return path.Base(key) != fileName }), nil
 }
 
 func pruneMirroredScheduledBackups(c *controller.Context, now time.Time) error {
