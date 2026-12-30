@@ -23,7 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -52,7 +52,7 @@ var _ controller.UpgradeProvider = (*MariaDBProvider)(nil)
 // data-plane update may be deferred on the current operator, but not across
 // an upgrade that would leave the cluster unmanageable. It also warns about
 // held maintenance, which is requested again under new tokens afterwards.
-func (p *MariaDBProvider) CheckUpgrade(h *controller.HookContext, _ *corev1alpha1.ProviderSpec, instances []corev1alpha1.Instance) []controller.UpgradeIssue {
+func (p *MariaDBProvider) CheckUpgrade(h *controller.HookContext, _ *oecorev1.ProviderSpec, instances []oecorev1.Instance) []controller.UpgradeIssue {
 	target := os.Getenv(targetOperatorVersionEnv)
 	if target == "" {
 		// The hook's Job template sets it; absence means the chart drifted.
@@ -94,7 +94,7 @@ func (p *MariaDBProvider) CheckUpgrade(h *controller.HookContext, _ *corev1alpha
 	return issues
 }
 
-func checkDataPlaneSkew(h *controller.HookContext, in *corev1alpha1.Instance, target string) *controller.UpgradeIssue {
+func checkDataPlaneSkew(h *controller.HookContext, in *oecorev1.Instance, target string) *controller.UpgradeIssue {
 	issue := &controller.UpgradeIssue{
 		InstanceName: in.Name,
 		Namespace:    in.Namespace,

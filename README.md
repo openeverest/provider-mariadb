@@ -40,6 +40,7 @@ manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-mariadb | OpenEverest | mariadb-operator | Kubernetes |
 |---|---|---|---|
+| `0.5.x` | `2.0.0-rc.1` | `26.10.x` | `1.35+` |
 | `0.4.x` | `2.0.0-alpha.2` | `26.10.x` | `1.35+` |
 | `0.3.x` | `2.0.0-alpha.1` | `26.10.x` | `1.30` – `1.34` |
 | `0.2.x` | `>= 2.0.0` | `26.10.x` | `1.30` – `1.34` |
@@ -90,8 +91,8 @@ The provider chart is published as an OCI artifact:
 ```bash
 helm install provider-mariadb \
   oci://ghcr.io/openeverest/charts/provider-mariadb \
-  --version 0.4.1 \
-  --namespace everest-system
+  --version 0.5.0 \
+  --namespace openeverest-system
 ```
 
 - The `mariadb-operator` (and its CRDs) is bundled as a chart dependency and is
@@ -129,11 +130,16 @@ helm install provider-mariadb \
 Upgrade and uninstall:
 
 ```bash
-helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.4.1
-helm uninstall provider-mariadb --namespace everest-system
+helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.5.0
+helm uninstall provider-mariadb --namespace openeverest-system
 ```
 
 ### Upgrade compatibility policy
+
+`0.5.0` is a fresh install: OpenEverest `2.0.0-rc.1` serves its API groups as `v1`
+and cannot be upgraded to from an earlier pre-release, so neither can the
+provider from `0.4.x`. To move data, load a
+`mariadb-dump` of the old instance into one on the new installation. The policy below applies from `0.5.0` on.
 
 Once a provider chart is released, the next release must upgrade in place from it
 without recreating `Instance` objects, MariaDB workloads, connection Secrets,
@@ -148,8 +154,8 @@ Instances, then upgrades to the PR chart and verifies:
 - a Backup taken by the previous provider version still restores.
 
 The supported upgrade source is the immediately previous released provider
-version (`0.3.1` for the current line); arbitrary release skipping is not
-guaranteed. The `Instance` shape, topology and component parameters, BackupClass
+version; arbitrary release skipping is not guaranteed. The suite is off in CI until
+`0.5.0` is published, as no earlier release runs on OpenEverest `2.0.0-rc.1`. The `Instance` shape, topology and component parameters, BackupClass
 parameters and connection Secret keys must not change incompatibly within a
 supported upgrade path. A breaking change needs an admission-time migration
 message or a provider-side conversion, a release note, and an updated upgrade
@@ -265,7 +271,7 @@ kubectl get providers.core.openeverest.io mariadb
 Create an instance:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: my-instance
@@ -753,7 +759,7 @@ after they are gone (or in another cluster), point a `BackupStorage` at the
 same bucket and prefix and import it with a `BackupImport`:
 
 ```yaml
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: BackupImport
 metadata:
   name: recover-old-backups
@@ -898,9 +904,8 @@ tilt up -f dev/Tiltfile
 ```
 
 Tilt installs the OpenEverest core release `go.mod` requires
-(`OPENEVEREST_VERSION`, `2.0.0-alpha.2`). Keep it an exact version that moves
-with `go.mod`: left empty, Helm installs v1, and a range such as `>=2.0.0-0`
-picks `2.0.0-dev.4`, which SemVer ranks above `2.0.0-alpha.2`. While `go.mod`
+(`OPENEVEREST_VERSION`, `2.0.0-rc.1`). Keep it an exact version that moves
+with `go.mod`: left empty, Helm installs v1. While `go.mod`
 requires a commit of core `main` whose contract has changed since the last
 release, no released core serves the chart's stamp: run the core from that
 commit (`make openeverest-ref` prints it) with `INSTALL_OPENEVEREST=false`.
@@ -972,7 +977,7 @@ release and is built against a released OpenEverest.
 ## Troubleshooting
 
 ```bash
-kubectl logs -n everest-system deploy/provider-mariadb -f
+kubectl logs -n openeverest-system deploy/provider-mariadb -f
 ```
 
 For Galera recovery, planned replication switchover, reconciliation suspend

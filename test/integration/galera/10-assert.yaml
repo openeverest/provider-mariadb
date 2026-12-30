@@ -3,7 +3,7 @@
 # Assert both the accepted Instance and the MariaDB CR the provider creates from
 # it. Chainsaw asserts are partial: only the fields listed here are checked. The
 # key thing verified here is that the galera topology maps onto spec.galera.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-galera

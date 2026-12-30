@@ -31,8 +31,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/components"
@@ -218,7 +218,7 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 	// The user's affinity, or for HA topologies a soft pod anti-affinity that
 	// spreads nodes without blocking scheduling. AntiAffinityEnabled stays unset
 	// so the operator does not default a competing affinity.
-	scheduling := ptr.Deref(engine.SchedulingPolicy, commonv1alpha1.SchedulingPolicy{})
+	scheduling := ptr.Deref(engine.SchedulingPolicy, commonv1.SchedulingPolicy{})
 	affinity := buildAffinity(scheduling.Affinity, ha, c.Name())
 
 	// Only the TLS switches are declared, so the operator's generated
@@ -311,7 +311,7 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 
 // engineStorageSize returns the data volume size requested for the engine, or
 // the provider default.
-func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
+func engineStorageSize(engine oecorev1.ComponentSpec) resource.Quantity {
 	if engine.Storage != nil && !engine.Storage.Size.IsZero() {
 		return engine.Storage.Size
 	}
@@ -320,7 +320,7 @@ func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
 
 // resolveEngineImage returns the engine image from the component override, its
 // selected version, or the provider default.
-func resolveEngineImage(c *controller.Context, engine corev1alpha1.ComponentSpec) (string, error) {
+func resolveEngineImage(c *controller.Context, engine oecorev1.ComponentSpec) (string, error) {
 	if engine.Image != "" {
 		return engine.Image, nil
 	}
@@ -348,7 +348,7 @@ func generatedSecretKeyRef(name, key string) mariadbv1alpha1.GeneratedSecretKeyR
 	}
 }
 
-func physicalRestoreCredentialReset(image string, in *corev1alpha1.Instance) mariadbv1alpha1.Container {
+func physicalRestoreCredentialReset(image string, in *oecorev1.Instance) mariadbv1alpha1.Container {
 	return mariadbv1alpha1.Container{
 		Name:            restoreCredentialsInitContainer,
 		Image:           image,
@@ -423,7 +423,7 @@ printf '%s' "$OPENEVEREST_INSTANCE_UID" > "$marker"
 // configureService maps the SDK Service exposure request onto the operator's
 // ServiceTemplate. Returns nil when no exposure is requested (operator defaults
 // to a ClusterIP Service).
-func configureService(svc *corev1alpha1.Service) *mariadbv1alpha1.ServiceTemplate {
+func configureService(svc *oecorev1.Service) *mariadbv1alpha1.ServiceTemplate {
 	if svc == nil {
 		return nil
 	}

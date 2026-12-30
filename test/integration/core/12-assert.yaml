@@ -1,6 +1,6 @@
 # The downgrade is not applied: the Instance stays Ready and the MariaDB stays
 # on its version.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-instance

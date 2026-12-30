@@ -24,7 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/components"
@@ -35,7 +35,7 @@ import (
 // the Instance. A storageReclaimPolicy that is set decides alone. When it is
 // not set, deletionPolicy Orphan keeps them, as it did before the parameter
 // existed. Parameters that cannot be read keep the data.
-func retainData(in *corev1alpha1.Instance) bool {
+func retainData(in *oecorev1.Instance) bool {
 	var params components.MariadbParameters
 	if engine := in.Spec.Components[common.ComponentEngine]; engine.Parameters != nil && engine.Parameters.Raw != nil {
 		if err := json.Unmarshal(engine.Parameters.Raw, &params); err != nil {
@@ -43,7 +43,7 @@ func retainData(in *corev1alpha1.Instance) bool {
 		}
 	}
 	if params.StorageReclaimPolicy == "" {
-		return in.Spec.DeletionPolicy == corev1alpha1.InstanceDeletionPolicyOrphan
+		return in.Spec.DeletionPolicy == oecorev1.InstanceDeletionPolicyOrphan
 	}
 	return params.StorageReclaimPolicy != components.StorageReclaimDelete
 }

@@ -25,7 +25,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -52,11 +52,11 @@ func TestImageMinorVersion(t *testing.T) {
 	}
 }
 
-func engineUpdateInstance(image string, storage *corev1alpha1.Storage) *corev1alpha1.Instance {
-	return &corev1alpha1.Instance{
+func engineUpdateInstance(image string, storage *oecorev1.Storage) *oecorev1.Instance {
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB, Image: image, Storage: storage},
 			},
 		},
@@ -77,13 +77,13 @@ func existingEngineMariaDB(image, size, class string) *mariadbv1alpha1.MariaDB {
 }
 
 func TestValidateReferences_EngineUpdate(t *testing.T) {
-	sized := func(size string, class *string) *corev1alpha1.Storage {
-		return &corev1alpha1.Storage{Size: resource.MustParse(size), StorageClass: class}
+	sized := func(size string, class *string) *oecorev1.Storage {
+		return &oecorev1.Storage{Size: resource.MustParse(size), StorageClass: class}
 	}
 
 	tests := []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		existing *mariadbv1alpha1.MariaDB
 		wantErr  string
 	}{
@@ -164,24 +164,24 @@ func TestValidateReferences_EngineUpdate(t *testing.T) {
 	}
 }
 
-func versionCatalogProvider() *corev1alpha1.Provider {
-	return &corev1alpha1.Provider{
+func versionCatalogProvider() *oecorev1.Provider {
+	return &oecorev1.Provider{
 		ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName},
-		Spec: corev1alpha1.ProviderSpec{
-			ComponentTypes: map[string]corev1alpha1.ComponentType{
+		Spec: oecorev1.ProviderSpec{
+			ComponentTypes: map[string]oecorev1.ComponentType{
 				common.ComponentTypeMariaDB: {
 					DefaultVersion: "11.8",
-					Versions: []corev1alpha1.ComponentVersion{
+					Versions: []oecorev1.ComponentVersion{
 						{Version: "11.8", Image: "mariadb:11.8"},
 						{Version: "12.3", Image: "mariadb:12.3"},
 					},
 				},
 			},
-			Components: map[string]corev1alpha1.Component{
+			Components: map[string]oecorev1.Component{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB},
 			},
 			DefaultVersion: "11.8",
-			Versions: []corev1alpha1.VersionBundle{
+			Versions: []oecorev1.VersionBundle{
 				{Name: "11.8", Components: map[string]string{common.ComponentEngine: "11.8"}},
 				{Name: "12.3", Components: map[string]string{common.ComponentEngine: "12.3"}},
 			},

@@ -23,8 +23,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	"github.com/openeverest/openeverest/api/v2/contract"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
@@ -38,7 +38,7 @@ func TestEnsureUserCredentials(t *testing.T) {
 		},
 	}
 	h := newSyncHarness(t, "", nil, source)
-	h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: source.Name}
+	h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: source.Name}
 
 	require.NoError(t, ensureUserCredentials(h.Context))
 
@@ -70,7 +70,7 @@ func TestEnsureUserCredentialsGeneratesRootWhenNotSupplied(t *testing.T) {
 		Data:       map[string][]byte{userPasswordSecretKey: []byte("application")},
 	}
 	h := newSyncHarness(t, "", nil, source)
-	h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: source.Name}
+	h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: source.Name}
 
 	require.NoError(t, ensureUserCredentials(h.Context))
 	require.NoError(t, h.Get(&corev1.Secret{}, userSecretName(h.Name())))
@@ -88,20 +88,20 @@ func TestValidateUserSecretReference(t *testing.T) {
 			Data: data,
 		}
 	}
-	backup := func(origin backupv1alpha1.BackupOriginType, params string) *backupv1alpha1.Backup {
-		return &backupv1alpha1.Backup{
+	backup := func(origin backupv1.BackupOriginType, params string) *backupv1.Backup {
+		return &backupv1.Backup{
 			ObjectMeta: metav1.ObjectMeta{Name: "backup", Namespace: "default"},
-			Spec: backupv1alpha1.BackupSpec{
-				Origin:     backupv1alpha1.BackupOrigin{Type: origin, InstanceRef: &commonv1alpha1.ObjectRef{Name: "source"}},
+			Spec: backupv1.BackupSpec{
+				Origin:     backupv1.BackupOrigin{Type: origin, InstanceRef: &commonv1.ObjectRef{Name: "source"}},
 				Parameters: &runtime.RawExtension{Raw: []byte(params)},
 			},
 		}
 	}
-	seed := func(b *backupv1alpha1.Backup) *backupv1alpha1.DataSource {
-		return &backupv1alpha1.DataSource{
-			Type: backupv1alpha1.DataSourceTypeBackup,
-			Backup: &backupv1alpha1.DataSourceBackup{
-				BackupRef: commonv1alpha1.ObjectRef{Name: b.Name},
+	seed := func(b *backupv1.Backup) *backupv1.DataSource {
+		return &backupv1.DataSource{
+			Type: backupv1.DataSourceTypeBackup,
+			Backup: &backupv1.DataSourceBackup{
+				BackupRef: commonv1.ObjectRef{Name: b.Name},
 			},
 		}
 	}
@@ -111,7 +111,7 @@ func TestValidateUserSecretReference(t *testing.T) {
 			userPasswordSecretKey: []byte("application"),
 			rootPasswordSecretKey: []byte("root"),
 		}))
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
 		assert.Empty(t, errs)
@@ -121,7 +121,7 @@ func TestValidateUserSecretReference(t *testing.T) {
 		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
 			rootPasswordSecretKey: []byte("root"),
 		}))
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
 		require.NotEmpty(t, errs)
@@ -131,7 +131,7 @@ func TestValidateUserSecretReference(t *testing.T) {
 		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
 			userPasswordSecretKey: []byte(`pa'ss\word`),
 		}))
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
 		require.NotEmpty(t, errs)
@@ -139,11 +139,11 @@ func TestValidateUserSecretReference(t *testing.T) {
 	})
 
 	t.Run("rejects supplied credentials for a logical live backup", func(t *testing.T) {
-		b := backup(backupv1alpha1.BackupOriginTypeInstance, `{"type":"logical"}`)
+		b := backup(backupv1.BackupOriginTypeInstance, `{"type":"logical"}`)
 		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
 			userPasswordSecretKey: []byte("application"),
 		}), b)
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		h.Instance().Spec.DataSource = seed(b)
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
@@ -152,11 +152,11 @@ func TestValidateUserSecretReference(t *testing.T) {
 	})
 
 	t.Run("allows physical restore with generated target credentials", func(t *testing.T) {
-		b := backup(backupv1alpha1.BackupOriginTypeInstance, `{"type":"physical"}`)
+		b := backup(backupv1.BackupOriginTypeInstance, `{"type":"physical"}`)
 		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
 			userPasswordSecretKey: []byte("application"),
 		}), b)
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		h.Instance().Spec.DataSource = seed(b)
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
@@ -164,11 +164,11 @@ func TestValidateUserSecretReference(t *testing.T) {
 	})
 
 	t.Run("requires both passwords for an external logical restore", func(t *testing.T) {
-		b := backup(backupv1alpha1.BackupOriginTypeExternal, `{"type":"logical"}`)
+		b := backup(backupv1.BackupOriginTypeExternal, `{"type":"logical"}`)
 		h := newSyncHarness(t, "", nil, credentialSecret(map[string][]byte{
 			userPasswordSecretKey: []byte("application"),
 		}), b)
-		h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+		h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 		h.Instance().Spec.DataSource = seed(b)
 		errs, err := validateUserSecretReference(h.Context)
 		require.NoError(t, err)
@@ -182,7 +182,7 @@ func TestCleanupMariaDB_PreservesUserSuppliedSecret(t *testing.T) {
 	h := newSyncHarness(t, "", nil, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
 	})
-	h.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: name}
+	h.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: name}
 
 	require.NoError(t, CleanupMariaDB(h.Context))
 	secret := &corev1.Secret{}

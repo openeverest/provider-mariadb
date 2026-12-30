@@ -24,28 +24,28 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
 
-func replicationInstance(replicas int32, withStorage bool) *corev1alpha1.Instance {
-	in := &corev1alpha1.Instance{
+func replicationInstance(replicas int32, withStorage bool) *oecorev1.Instance {
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Topology: &corev1alpha1.TopologySpec{Type: "replication"},
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Topology: &oecorev1.TopologySpec{Type: "replication"},
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB, Replicas: ptr.To(replicas)},
 			},
 		},
 	}
 	if withStorage {
-		in.Spec.Backup = &corev1alpha1.InstanceBackupSpec{
+		in.Spec.Backup = &oecorev1.InstanceBackupSpec{
 			Enabled:  true,
-			ClassRef: commonv1alpha1.ObjectRef{Name: "mariadb"},
-			Storages: []corev1alpha1.InstanceBackupStorage{{StorageRef: commonv1alpha1.ObjectRef{Name: "s3"}}},
+			ClassRef: commonv1.ObjectRef{Name: "mariadb"},
+			Storages: []oecorev1.InstanceBackupStorage{{StorageRef: commonv1.ObjectRef{Name: "s3"}}},
 		}
 	}
 	return in
@@ -146,7 +146,7 @@ func TestSyncReplicaTemplate(t *testing.T) {
 func TestValidateReferences_ReplicationScaleOut(t *testing.T) {
 	tests := []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		existing *mariadbv1alpha1.MariaDB
 		wantErr  bool
 	}{

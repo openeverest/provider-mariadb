@@ -1,5 +1,5 @@
 # On-demand physical backup of the source Instance to the SeaweedFS storage.
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: Backup
 metadata:
   name: physical-backup

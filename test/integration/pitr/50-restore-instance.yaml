@@ -4,7 +4,7 @@
 # MariaDB.spec.bootstrapFrom.pointInTimeRecoveryRef. backup must be enabled with
 # the same storage the source stream uses (required by the dataSource
 # validation).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: pitr-restored

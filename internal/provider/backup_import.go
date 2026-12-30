@@ -37,7 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/openeverestcompat"
@@ -81,7 +81,7 @@ type importS3Client interface {
 
 // newImportS3Client builds the S3 client of a BackupStorage. Tests replace it.
 var newImportS3Client = func(
-	ctx context.Context, c client.Client, storage *backupv1alpha1.BackupStorage,
+	ctx context.Context, c client.Client, storage *backupv1.BackupStorage,
 ) (importS3Client, error) {
 	return openeverestcompat.NewS3Client(ctx, c, storage)
 }
@@ -128,14 +128,14 @@ func (b *binlogIndex) serverVersion() string {
 // Instance from a point in time, and their index supplies the engine version.
 func (p *MariaDBProvider) ImportBackups(
 	ctx context.Context,
-	imp *backupv1alpha1.BackupImport,
-	storage *backupv1alpha1.BackupStorage,
+	imp *backupv1.BackupImport,
+	storage *backupv1.BackupStorage,
 ) (controller.BackupImportExecutionStatus, error) {
 	l := log.FromContext(ctx).WithValues("backupImport", imp.Name, "storage", storage.Name)
 
 	if storage.Spec.Location.ObjectStore == nil {
 		return controller.BackupImportExecutionStatus{
-			State:   backupv1alpha1.BackupImportStateFailed,
+			State:   backupv1.BackupImportStateFailed,
 			Message: fmt.Sprintf("BackupStorage %q has no object store location", storage.Name),
 		}, nil
 	}
@@ -148,7 +148,7 @@ func (p *MariaDBProvider) ImportBackups(
 	}
 
 	bucket := storage.Spec.Location.ObjectStore.Bucket
-	prefix := backupv1alpha1.BackupKeyPrefix(backupv1alpha1.BackupPathNested, storage.Spec.Location)
+	prefix := backupv1.BackupKeyPrefix(backupv1.BackupPathNested, storage.Spec.Location)
 	objects, err := listStoredObjects(ctx, s3c, bucket, prefix)
 	if err != nil {
 		return controller.BackupImportExecutionStatus{}, err
@@ -176,7 +176,7 @@ func (p *MariaDBProvider) ImportBackups(
 	l.Info("discovered MariaDB backups", "count", len(backups))
 	return controller.BackupImportExecutionStatus{
 		Backups: backups,
-		State:   backupv1alpha1.BackupImportStateSucceeded,
+		State:   backupv1.BackupImportStateSucceeded,
 	}, nil
 }
 
@@ -239,11 +239,11 @@ func inBinlogDir(key string) bool {
 // sorted by path. versions maps a storage path to the engine version its
 // binary logs record.
 func importedBackups(
-	imp *backupv1alpha1.BackupImport,
+	imp *backupv1.BackupImport,
 	objects []storedObject,
 	versions map[string]string,
-) []*backupv1alpha1.Backup {
-	var backups []*backupv1alpha1.Backup
+) []*backupv1.Backup {
+	var backups []*backupv1.Backup
 	for _, obj := range objects {
 		if inBinlogDir(obj.key) {
 			continue
@@ -267,31 +267,31 @@ func importedBackups(
 // reads the directory and pins the file with its timestamp. The file name
 // carries when the backup started; it is complete once the object is written.
 func importedBackup(
-	imp *backupv1alpha1.BackupImport,
+	imp *backupv1.BackupImport,
 	obj storedObject,
 	backupType string,
 	startedAt time.Time,
 	engineVersion string,
-) *backupv1alpha1.Backup {
+) *backupv1.Backup {
 	completedAt := obj.lastModified
 	if completedAt.Before(startedAt) {
 		completedAt = startedAt
 	}
-	return &backupv1alpha1.Backup{
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        importBackupName(imp.Spec.StorageRef.Name, obj.key),
 			Namespace:   imp.Namespace,
 			Labels:      sourceLabels(path.Dir(obj.key)),
 			Annotations: map[string]string{sizeAnnotation: strconv.FormatInt(obj.size, 10)},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type: backupv1alpha1.BackupOriginTypeExternal,
-				External: &backupv1alpha1.BackupOriginExternal{
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type: backupv1.BackupOriginTypeExternal,
+				External: &backupv1.BackupOriginExternal{
 					Path:        obj.key,
 					StartedAt:   metav1.NewTime(startedAt),
 					CompletedAt: metav1.NewTime(completedAt),
-					SourceMetadata: &backupv1alpha1.BackupSourceMetadata{
+					SourceMetadata: &backupv1.BackupSourceMetadata{
 						EngineVersion: engineVersion,
 						BackupType:    backupType,
 					},
@@ -299,7 +299,7 @@ func importedBackup(
 			},
 			ClassRef:       imp.Spec.ClassRef,
 			StorageRef:     imp.Spec.StorageRef,
-			DeletionPolicy: backupv1alpha1.BackupDeletionPolicyRetain,
+			DeletionPolicy: backupv1.BackupDeletionPolicyRetain,
 			// The type tells seeding which kind of backup to restore, as for
 			// the Backups the provider takes.
 			Parameters: &runtime.RawExtension{Raw: []byte(fmt.Sprintf(`{"type":%q}`, backupType))},
@@ -396,14 +396,14 @@ func importBackupName(storageName, key string) string {
 
 // isImported reports whether backup was imported from a storage rather than
 // taken by the provider.
-func isImported(backup *backupv1alpha1.Backup) bool {
+func isImported(backup *backupv1.Backup) bool {
 	return backup.Spec.Origin.External != nil
 }
 
 // namesBackupFile reports whether backup is imported with a path naming one
 // backup file, as a BackupImport imports them, rather than the directory
 // holding its files.
-func namesBackupFile(backup *backupv1alpha1.Backup) bool {
+func namesBackupFile(backup *backupv1.Backup) bool {
 	if !isImported(backup) {
 		return false
 	}

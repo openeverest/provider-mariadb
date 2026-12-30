@@ -244,11 +244,11 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: test-instance
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-instance
             timeout: 2m
@@ -334,11 +334,11 @@ spec:
                 --type=merge -p '{"spec":{"deletionPolicy":"Orphan"}}'
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: test-instance
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-instance
             timeout: 2m
@@ -390,7 +390,7 @@ spec:
             file: 91-user-secret-instance.yaml
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: user-secret-instance
@@ -427,11 +427,11 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: user-secret-instance
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: user-secret-instance
             timeout: 3m

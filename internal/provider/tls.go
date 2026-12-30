@@ -34,7 +34,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
@@ -66,7 +66,7 @@ type tlsSettings struct {
 // Unknown fields are rejected: the schema only rejects them at the top level,
 // and a mistyped or pre-migration field such as tls.required must not be
 // silently dropped.
-func instanceTLS(in *corev1alpha1.Instance) (definition.TLSParameters, error) {
+func instanceTLS(in *oecorev1.Instance) (definition.TLSParameters, error) {
 	var params definition.Parameters
 	if in.Spec.Parameters != nil && len(in.Spec.Parameters.Raw) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(in.Spec.Parameters.Raw))
@@ -85,7 +85,7 @@ func instanceTLS(in *corev1alpha1.Instance) (definition.TLSParameters, error) {
 // resolveTLSSettings turns the TLS mode into the operator's switches. Galera
 // SSTs are encrypted by default whenever TLS is on; galeraSSTEnabled has no
 // effect off the galera topology.
-func resolveTLSSettings(in *corev1alpha1.Instance) (tlsSettings, error) {
+func resolveTLSSettings(in *oecorev1.Instance) (tlsSettings, error) {
 	tls, err := instanceTLS(in)
 	if err != nil {
 		return tlsSettings{}, err

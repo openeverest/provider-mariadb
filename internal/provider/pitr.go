@@ -27,7 +27,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
@@ -73,11 +73,11 @@ func binlogRotationName(instance string) string {
 // none is enabled. The mariadb-operator archives binary logs from the single
 // primary of the asynchronous replication topology, so configuring more than
 // one PITR-enabled storage is rejected as a configuration error.
-func pitrEnabledStorage(backupCfg *corev1alpha1.InstanceBackupSpec) (*corev1alpha1.InstanceBackupStorage, error) {
+func pitrEnabledStorage(backupCfg *oecorev1.InstanceBackupSpec) (*oecorev1.InstanceBackupStorage, error) {
 	if backupCfg == nil || !backupCfg.Enabled {
 		return nil, nil
 	}
-	var found *corev1alpha1.InstanceBackupStorage
+	var found *oecorev1.InstanceBackupStorage
 	var names []string
 	for i := range backupCfg.Storages {
 		s := &backupCfg.Storages[i]
@@ -101,7 +101,7 @@ func pitrEnabledStorage(backupCfg *corev1alpha1.InstanceBackupSpec) (*corev1alph
 // the storage. Point-in-time recovery replays binary logs on top of a full
 // physical base backup, so a PITR-enabled storage must schedule at least one
 // physical backup; its cadence and retention drive the base backup.
-func firstPhysicalSchedule(storage *corev1alpha1.InstanceBackupStorage) (*corev1alpha1.InstanceBackupSchedule, error) {
+func firstPhysicalSchedule(storage *oecorev1.InstanceBackupStorage) (*oecorev1.InstanceBackupSchedule, error) {
 	for i := range storage.Schedules {
 		schedule := &storage.Schedules[i]
 		params, err := parseBackupParams(rawParameters(schedule.Parameters))
@@ -215,7 +215,7 @@ func reconcilePITRBaseBackup(
 	c *controller.Context,
 	mdb *mariadbv1alpha1.MariaDB,
 	s3 *mariadbv1alpha1.S3,
-	schedule *corev1alpha1.InstanceBackupSchedule,
+	schedule *oecorev1.InstanceBackupSchedule,
 	name string,
 ) error {
 	storage := mariadbv1alpha1.PhysicalBackupStorage{S3: s3}

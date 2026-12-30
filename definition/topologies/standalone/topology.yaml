@@ -8,6 +8,9 @@ config:
         replicas: 1
       supportedFields:
         properties:
+          # The image comes from image, else version, else the version bundle.
+          version: {}
+          image: {}
           storage: {}
           resources: {}
           replicas: {}

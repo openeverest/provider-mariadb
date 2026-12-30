@@ -28,9 +28,9 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	apicommon "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	apicommon "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	s3class "github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
@@ -83,7 +83,7 @@ func rawParameters(p *runtime.RawExtension) []byte {
 // operatorS3 renders the s3 BackupStorage bs into the operator's S3 spec, with
 // objects kept under prefix in the storage's bucket. It fails when the
 // operator cannot express the storage.
-func operatorS3(c *controller.Context, bs *backupv1alpha1.BackupStorage, prefix string) (*mariadbv1alpha1.S3, error) {
+func operatorS3(c *controller.Context, bs *backupv1.BackupStorage, prefix string) (*mariadbv1alpha1.S3, error) {
 	params, _, err := openeverestcompat.BackupStorageS3(c, bs)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func backupStorageS3(c *controller.Context, name string) (*mariadbv1alpha1.S3, e
 // read from where its origin Instance writes its backups. The operator reads
 // a directory, so a backup imported with the path of its file is read from the
 // directory holding it.
-func backupS3(c *controller.Context, backup *backupv1alpha1.Backup) (*mariadbv1alpha1.S3, error) {
+func backupS3(c *controller.Context, backup *backupv1.Backup) (*mariadbv1alpha1.S3, error) {
 	name := backup.Spec.StorageRef.Name
 	bs, err := c.BackupStorage(name)
 	if err != nil {
@@ -176,7 +176,7 @@ func backupS3(c *controller.Context, backup *backupv1alpha1.Backup) (*mariadbv1a
 		}
 		origin := c.Instance()
 		if ref.Name != origin.Name {
-			origin = &corev1alpha1.Instance{}
+			origin = &oecorev1.Instance{}
 			if err := c.Get(origin, ref.Name); err != nil {
 				if apierrors.IsNotFound(err) {
 					return nil, fmt.Errorf("backup %q records no location and its origin instance %q no longer exists", backup.Name, ref.Name)
@@ -184,7 +184,7 @@ func backupS3(c *controller.Context, backup *backupv1alpha1.Backup) (*mariadbv1a
 				return nil, fmt.Errorf("get origin Instance %q: %w", ref.Name, err)
 			}
 		}
-		location = backupv1alpha1.BackupPath(bs.Spec.Location, origin.Namespace, origin.Name, origin.UID, name)
+		location = backupv1.BackupPath(bs.Spec.Location, origin.Namespace, origin.Name, origin.UID, name)
 	}
 	s3, err := operatorS3(c, bs, location)
 	if err != nil {
@@ -200,7 +200,7 @@ func backupS3(c *controller.Context, backup *backupv1alpha1.Backup) (*mariadbv1a
 // the runtime reflects onto the Backup CR.
 func (p *MariaDBProvider) SyncBackup(
 	c *controller.Context,
-	backup *backupv1alpha1.Backup,
+	backup *backupv1.Backup,
 ) (controller.BackupExecutionStatus, error) {
 	// Scheduled runs are mirrored from operator-produced Jobs; report the Job's
 	// status without creating a new operator Backup.
@@ -220,7 +220,7 @@ func (p *MariaDBProvider) SyncBackup(
 	if err := c.Get(mdb, c.Name()); err != nil {
 		if apierrors.IsNotFound(err) {
 			return controller.BackupExecutionStatus{
-				State:   backupv1alpha1.BackupStatePending,
+				State:   backupv1.BackupStatePending,
 				Message: "Waiting for MariaDB cluster to exist",
 			}, nil
 		}
@@ -288,27 +288,27 @@ func applyLogicalBackupParameters(spec *mariadbv1alpha1.BackupSpec, params maria
 // named in restore.spec.dataSource.backup.backupRef.
 func (p *MariaDBProvider) SyncRestore(
 	c *controller.Context,
-	restore *backupv1alpha1.Restore,
+	restore *backupv1.Restore,
 ) (controller.RestoreExecutionStatus, error) {
-	if restore.Spec.DataSource.Type != backupv1alpha1.DataSourceTypeBackup {
+	if restore.Spec.DataSource.Type != backupv1.DataSourceTypeBackup {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: fmt.Sprintf("Unsupported dataSource type %q", restore.Spec.DataSource.Type),
 		}, nil
 	}
 	ref := restore.Spec.DataSource.Backup
 	if ref == nil || ref.BackupRef.Name == "" {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: "Restore dataSource.backup.backupRef.name is required",
 		}, nil
 	}
 
-	sourceBackup := &backupv1alpha1.Backup{}
+	sourceBackup := &backupv1.Backup{}
 	if err := c.Get(sourceBackup, ref.BackupRef.Name); err != nil {
 		if apierrors.IsNotFound(err) {
 			return controller.RestoreExecutionStatus{
-				State:   backupv1alpha1.RestoreStatePending,
+				State:   backupv1.RestoreStatePending,
 				Message: "Waiting for source Backup",
 			}, nil
 		}
@@ -319,7 +319,7 @@ func (p *MariaDBProvider) SyncRestore(
 	// from an Instance whose accounts it would bring in.
 	if isImported(sourceBackup) {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStateFailed,
+			State: backupv1.RestoreStateFailed,
 			Message: "In-place restore of an imported backup is not supported; " +
 				"seed a new Instance from this Backup via spec.dataSource instead",
 		}, nil
@@ -334,7 +334,7 @@ func (p *MariaDBProvider) SyncRestore(
 	}
 	if isPhysical(sourceParams) {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStateFailed,
+			State: backupv1.RestoreStateFailed,
 			Message: "In-place restore of a physical backup is not supported; " +
 				"seed a new Instance from this Backup via spec.dataSource instead",
 		}, nil
@@ -344,20 +344,20 @@ func (p *MariaDBProvider) SyncRestore(
 	// locking the operator and the probes out of the target.
 	if origin := sourceBackup.Spec.Origin.InstanceRef; origin != nil && origin.Name != restore.Spec.InstanceRef.Name {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStateFailed,
+			State: backupv1.RestoreStateFailed,
 			Message: fmt.Sprintf("In-place restore of a backup taken from another Instance (%q) is not supported; "+
 				"seed a new Instance from this Backup via spec.dataSource instead", origin.Name),
 		}, nil
 	}
-	if sourceBackup.Status.State == backupv1alpha1.BackupStateFailed {
+	if sourceBackup.Status.State == backupv1.BackupStateFailed {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: "Source Backup failed; cannot restore",
 		}, nil
 	}
-	if sourceBackup.Status.State != backupv1alpha1.BackupStateSucceeded {
+	if sourceBackup.Status.State != backupv1.BackupStateSucceeded {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStatePending,
+			State:   backupv1.RestoreStatePending,
 			Message: "Waiting for source Backup to succeed",
 		}, nil
 	}
@@ -367,7 +367,7 @@ func (p *MariaDBProvider) SyncRestore(
 	}
 	if !available {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: fmt.Sprintf("Source Backup %q data no longer exists in storage", sourceBackup.Name),
 		}, nil
 	}
@@ -412,7 +412,7 @@ func (p *MariaDBProvider) SyncRestore(
 
 // CleanupBackup honors the Backup's deletion policy, then deletes the operator
 // Backup CR. The operator does not purge S3 objects on CR deletion.
-func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
+func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1.Backup) (bool, error) {
 	// Scheduled runs own no operator resources: the run Job is owned by the
 	// operator CronJob and its data is governed by the schedule's retention.
 	if backup.Spec.ScheduleName != "" {
@@ -466,7 +466,7 @@ func (p *MariaDBProvider) CleanupBackup(c *controller.Context, backup *backupv1a
 // CleanupRestore deletes the operator Restore CR. The Restore is
 // run-to-completion and carries no protective finalizer, so a single delete is
 // sufficient.
-func (p *MariaDBProvider) CleanupRestore(c *controller.Context, restore *backupv1alpha1.Restore) (bool, error) {
+func (p *MariaDBProvider) CleanupRestore(c *controller.Context, restore *backupv1.Restore) (bool, error) {
 	opRestore := &mariadbv1alpha1.Restore{}
 	err := c.Get(opRestore, restore.Name)
 	if apierrors.IsNotFound(err) {
@@ -490,23 +490,23 @@ func (p *MariaDBProvider) CleanupRestore(c *controller.Context, restore *backupv
 func mapBackupState(conditions []metav1.Condition) controller.BackupExecutionStatus {
 	cond := meta.FindStatusCondition(conditions, mariadbv1alpha1.ConditionTypeComplete)
 	if cond == nil {
-		return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStatePending}
+		return controller.BackupExecutionStatus{State: backupv1.BackupStatePending}
 	}
 	switch cond.Reason {
 	case mariadbv1alpha1.ConditionReasonJobComplete, mariadbv1alpha1.ConditionReasonCronJobSuccess:
 		completedAt := cond.LastTransitionTime
 		return controller.BackupExecutionStatus{
-			State:       backupv1alpha1.BackupStateSucceeded,
+			State:       backupv1.BackupStateSucceeded,
 			CompletedAt: &completedAt,
 		}
 	case mariadbv1alpha1.ConditionReasonJobFailed, mariadbv1alpha1.ConditionReasonFailed:
 		return controller.BackupExecutionStatus{
-			State:   backupv1alpha1.BackupStateFailed,
+			State:   backupv1.BackupStateFailed,
 			Message: cond.Message,
 		}
 	default:
 		return controller.BackupExecutionStatus{
-			State:   backupv1alpha1.BackupStateRunning,
+			State:   backupv1.BackupStateRunning,
 			Message: cond.Message,
 		}
 	}
@@ -518,23 +518,23 @@ func mapBackupState(conditions []metav1.Condition) controller.BackupExecutionSta
 func mapRestoreState(conditions []metav1.Condition) controller.RestoreExecutionStatus {
 	cond := meta.FindStatusCondition(conditions, mariadbv1alpha1.ConditionTypeComplete)
 	if cond == nil {
-		return controller.RestoreExecutionStatus{State: backupv1alpha1.RestoreStatePending}
+		return controller.RestoreExecutionStatus{State: backupv1.RestoreStatePending}
 	}
 	switch cond.Reason {
 	case mariadbv1alpha1.ConditionReasonJobComplete, mariadbv1alpha1.ConditionReasonCronJobSuccess:
 		completedAt := cond.LastTransitionTime
 		return controller.RestoreExecutionStatus{
-			State:       backupv1alpha1.RestoreStateSucceeded,
+			State:       backupv1.RestoreStateSucceeded,
 			CompletedAt: &completedAt,
 		}
 	case mariadbv1alpha1.ConditionReasonJobFailed, mariadbv1alpha1.ConditionReasonFailed:
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: cond.Message,
 		}
 	default:
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateRunning,
+			State:   backupv1.RestoreStateRunning,
 			Message: cond.Message,
 		}
 	}

@@ -11,6 +11,9 @@ config:
         replicas: 3
       supportedFields:
         properties:
+          # The image comes from image, else version, else the version bundle.
+          version: {}
+          image: {}
           storage: {}
           resources: {}
           replicas: {}
@@ -26,6 +29,9 @@ config:
       optional: true
       supportedFields:
         properties:
+          # The image comes from image, else version, else the version bundle.
+          version: {}
+          image: {}
           resources: {}
           replicas: {}
           service: {}

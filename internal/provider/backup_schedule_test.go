@@ -30,15 +30,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
 
-func newContextForInstance(t *testing.T, instance *corev1alpha1.Instance, objs ...client.Object) *controller.Context {
+func newContextForInstance(t *testing.T, instance *oecorev1.Instance, objs ...client.Object) *controller.Context {
 	t.Helper()
 	scheme := newBackupTestScheme(t)
 	fakeClient := fake.NewClientBuilder().
@@ -48,17 +48,17 @@ func newContextForInstance(t *testing.T, instance *corev1alpha1.Instance, objs .
 	return controller.NewContext(context.Background(), fakeClient, instance, common.ProviderName)
 }
 
-func instanceWithSchedule(schedule corev1alpha1.InstanceBackupSchedule, storageName string) *corev1alpha1.Instance {
-	return &corev1alpha1.Instance{
+func instanceWithSchedule(schedule oecorev1.InstanceBackupSchedule, storageName string) *oecorev1.Instance {
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Backup: &corev1alpha1.InstanceBackupSpec{
+		Spec: oecorev1.InstanceSpec{
+			Backup: &oecorev1.InstanceBackupSpec{
 				Enabled:  true,
-				ClassRef: commonv1alpha1.ObjectRef{Name: "mariadb"},
-				Storages: []corev1alpha1.InstanceBackupStorage{
+				ClassRef: commonv1.ObjectRef{Name: "mariadb"},
+				Storages: []oecorev1.InstanceBackupStorage{
 					{
-						StorageRef: commonv1alpha1.ObjectRef{Name: storageName},
-						Schedules:  []corev1alpha1.InstanceBackupSchedule{schedule},
+						StorageRef: commonv1.ObjectRef{Name: storageName},
+						Schedules:  []oecorev1.InstanceBackupSchedule{schedule},
 					},
 				},
 			},
@@ -98,8 +98,8 @@ func TestDeriveMaxRetention(t *testing.T) {
 			"4w":  28 * 24 * time.Hour,
 			"2m":  60 * 24 * time.Hour,
 		} {
-			got, err := deriveMaxRetention("0 0 * * *", &corev1alpha1.BackupScheduleRetention{
-				Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+			got, err := deriveMaxRetention("0 0 * * *", &oecorev1.BackupScheduleRetention{
+				Type:     oecorev1.BackupScheduleRetentionTypeTime,
 				Duration: in,
 			})
 			require.NoError(t, err, in)
@@ -109,8 +109,8 @@ func TestDeriveMaxRetention(t *testing.T) {
 
 	t.Run("invalid time retention errors", func(t *testing.T) {
 		for _, in := range []string{"", "d", "0d", "10h", "xw"} {
-			_, err := deriveMaxRetention("0 0 * * *", &corev1alpha1.BackupScheduleRetention{
-				Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+			_, err := deriveMaxRetention("0 0 * * *", &oecorev1.BackupScheduleRetention{
+				Type:     oecorev1.BackupScheduleRetentionTypeTime,
 				Duration: in,
 			})
 			require.Error(t, err, in)
@@ -118,12 +118,12 @@ func TestDeriveMaxRetention(t *testing.T) {
 	})
 }
 
-func countRetentionOf(n int32) *corev1alpha1.BackupScheduleRetention {
-	return &corev1alpha1.BackupScheduleRetention{Type: corev1alpha1.BackupScheduleRetentionTypeCount, Count: &n}
+func countRetentionOf(n int32) *oecorev1.BackupScheduleRetention {
+	return &oecorev1.BackupScheduleRetention{Type: oecorev1.BackupScheduleRetentionTypeCount, Count: &n}
 }
 
 func TestSyncScheduledBackupsCreatesOperatorBackup(t *testing.T) {
-	instance := instanceWithSchedule(corev1alpha1.InstanceBackupSchedule{
+	instance := instanceWithSchedule(oecorev1.InstanceBackupSchedule{
 		Name:      "daily",
 		Enabled:   true,
 		Cron:      "0 0 * * *",
@@ -152,7 +152,7 @@ func TestSyncScheduledBackupsCreatesOperatorBackup(t *testing.T) {
 }
 
 func TestSyncScheduledBackupsDisabledScheduleSuspends(t *testing.T) {
-	instance := instanceWithSchedule(corev1alpha1.InstanceBackupSchedule{
+	instance := instanceWithSchedule(oecorev1.InstanceBackupSchedule{
 		Name:    "daily",
 		Enabled: false,
 		Cron:    "0 0 * * *",
@@ -169,11 +169,11 @@ func TestSyncScheduledBackupsDisabledScheduleSuspends(t *testing.T) {
 }
 
 func TestSyncScheduledBackupsHoldsStorage(t *testing.T) {
-	schedule := corev1alpha1.InstanceBackupSchedule{Name: "daily", Enabled: true, Cron: "0 0 * * *"}
+	schedule := oecorev1.InstanceBackupSchedule{Name: "daily", Enabled: true, Cron: "0 0 * * *"}
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	rejected := func() *backupv1alpha1.BackupStorage {
+	rejected := func() *backupv1.BackupStorage {
 		bs := s3BackupStorage("s3", "https://minio.example.com:9000")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{InsecureSkipVerify: true}
+		bs.Spec.TLS = &commonv1.TLSConfig{InsecureSkipVerify: true}
 		return bs
 	}
 
@@ -193,7 +193,7 @@ func TestSyncScheduledBackupsHoldsStorage(t *testing.T) {
 		opBackup := &mariadbv1alpha1.Backup{}
 		require.NoError(t, c.Get(opBackup, scheduledBackupName("db", "daily")))
 		assert.Equal(t, live, opBackup.Spec.Storage)
-		assert.Equal(t, corev1alpha1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
+		assert.Equal(t, oecorev1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
 	})
 
 	t.Run("creates no scheduled backup for a held storage", func(t *testing.T) {
@@ -217,10 +217,10 @@ func TestSyncScheduledBackupsPrunesRemoved(t *testing.T) {
 			},
 		},
 	}
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Backup: &corev1alpha1.InstanceBackupSpec{Enabled: true, ClassRef: commonv1alpha1.ObjectRef{Name: "mariadb"}},
+		Spec: oecorev1.InstanceSpec{
+			Backup: &oecorev1.InstanceBackupSpec{Enabled: true, ClassRef: commonv1.ObjectRef{Name: "mariadb"}},
 		},
 	}
 	c := newContextForInstance(t, instance, stale)
@@ -274,16 +274,16 @@ func TestMapJobState(t *testing.T) {
 	complete := &batchv1.Job{Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{
 		{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: metav1.Now()},
 	}}}
-	assert.Equal(t, backupv1alpha1.BackupStateSucceeded, mapJobState(complete).State)
+	assert.Equal(t, backupv1.BackupStateSucceeded, mapJobState(complete).State)
 	require.NotNil(t, mapJobState(complete).CompletedAt)
 
 	failed := &batchv1.Job{Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{
 		{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Message: "boom"},
 	}}}
-	assert.Equal(t, backupv1alpha1.BackupStateFailed, mapJobState(failed).State)
+	assert.Equal(t, backupv1.BackupStateFailed, mapJobState(failed).State)
 
 	running := &batchv1.Job{}
-	assert.Equal(t, backupv1alpha1.BackupStateRunning, mapJobState(running).State)
+	assert.Equal(t, backupv1.BackupStateRunning, mapJobState(running).State)
 }
 
 func TestSyncBackupScheduledRunReadsJob(t *testing.T) {
@@ -293,15 +293,15 @@ func TestSyncBackupScheduledRunReadsJob(t *testing.T) {
 			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: metav1.Now()},
 		}},
 	}
-	mirrored := &backupv1alpha1.Backup{
+	mirrored := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc-28900000", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			ClassRef:     commonv1alpha1.ObjectRef{Name: "mariadb"},
-			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ClassRef:     commonv1.ObjectRef{Name: "mariadb"},
+			StorageRef:   commonv1.ObjectRef{Name: "s3"},
 			ScheduleName: "daily",
 		},
 	}
@@ -310,7 +310,7 @@ func TestSyncBackupScheduledRunReadsJob(t *testing.T) {
 	p := &MariaDBProvider{}
 	exec, err := p.SyncBackup(c, mirrored)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStateSucceeded, exec.State)
+	assert.Equal(t, backupv1.BackupStateSucceeded, exec.State)
 	require.NotNil(t, exec.OperatorBackupRef)
 	assert.Equal(t, "Job", exec.OperatorBackupRef.Kind)
 
@@ -337,18 +337,18 @@ func TestSyncBackupScheduledRunRecordsObject(t *testing.T) {
 			}},
 		},
 	}
-	mirrored := &backupv1alpha1.Backup{
+	mirrored := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			ClassRef:     commonv1alpha1.ObjectRef{Name: "mariadb"},
-			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ClassRef:     commonv1.ObjectRef{Name: "mariadb"},
+			StorageRef:   commonv1.ObjectRef{Name: "s3"},
 			ScheduleName: "daily",
 		},
-		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+		Status: backupv1.BackupStatus{Path: dbStoragePath},
 	}
 	key := dbStoragePath + "/backup.2026-12-09T12:00:15Z.sql"
 	withBackupDataClient(t, key)
@@ -359,7 +359,7 @@ func TestSyncBackupScheduledRunRecordsObject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, key, mirrored.Annotations[backupObjectKeyAnnotation])
 
-	stored := &backupv1alpha1.Backup{}
+	stored := &backupv1.Backup{}
 	require.NoError(t, c.Get(stored, mirrored.Name))
 	assert.Equal(t, key, stored.Annotations[backupObjectKeyAnnotation])
 }
@@ -381,19 +381,19 @@ func TestSyncScheduledPhysicalBackupRecordsItsOwnObject(t *testing.T) {
 			}},
 		},
 	}
-	mirrored := &backupv1alpha1.Backup{
+	mirrored := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			ClassRef:     commonv1alpha1.ObjectRef{Name: "mariadb"},
-			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			ClassRef:     commonv1.ObjectRef{Name: "mariadb"},
+			StorageRef:   commonv1.ObjectRef{Name: "s3"},
 			ScheduleName: "daily",
 			Parameters:   &runtime.RawExtension{Raw: []byte(`{"type":"physical"}`)},
 		},
-		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+		Status: backupv1.BackupStatus{Path: dbStoragePath},
 	}
 	scheduled := &mariadbv1alpha1.PhysicalBackup{ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc", Namespace: "ns"}}
 	scheduled.Spec.Compression = mariadbv1alpha1.CompressGzip
@@ -409,20 +409,20 @@ func TestSyncScheduledPhysicalBackupRecordsItsOwnObject(t *testing.T) {
 
 	status, err := (&MariaDBProvider{}).SyncBackup(c, mirrored)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStateSucceeded, status.State)
+	assert.Equal(t, backupv1.BackupStateSucceeded, status.State)
 	assert.Equal(t, key, mirrored.Annotations[backupObjectKeyAnnotation])
 }
 
 func TestPruneMirroredScheduledBackups(t *testing.T) {
-	schedule := corev1alpha1.InstanceBackupSchedule{
+	schedule := oecorev1.InstanceBackupSchedule{
 		Name: "daily",
 		Cron: "0 0 * * *",
-		Retention: &corev1alpha1.BackupScheduleRetention{
-			Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+		Retention: &oecorev1.BackupScheduleRetention{
+			Type:     oecorev1.BackupScheduleRetentionTypeTime,
 			Duration: "1d",
 		},
 	}
-	backup := &backupv1alpha1.Backup{
+	backup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "old-run",
 			Namespace: "ns",
@@ -430,15 +430,15 @@ func TestPruneMirroredScheduledBackups(t *testing.T) {
 				backupObjectKeyAnnotation: dbStoragePath + "/backup.2026-12-01T00:00:00Z.sql",
 			},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef:   commonv1.ObjectRef{Name: "s3"},
 			ScheduleName: "daily",
 		},
-		Status: backupv1alpha1.BackupStatus{
+		Status: backupv1.BackupStatus{
 			CompletedAt: ptr.To(metav1.NewTime(time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC))),
 		},
 	}
@@ -450,34 +450,34 @@ func TestPruneMirroredScheduledBackups(t *testing.T) {
 
 	require.NoError(t, pruneMirroredScheduledBackups(
 		c, time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)))
-	assert.True(t, controller.IsNotFound(c.Get(&backupv1alpha1.Backup{}, backup.Name)))
+	assert.True(t, controller.IsNotFound(c.Get(&backupv1.Backup{}, backup.Name)))
 }
 
 func TestPruneMirroredScheduledBackupsKeepsAvailableData(t *testing.T) {
-	schedule := corev1alpha1.InstanceBackupSchedule{
+	schedule := oecorev1.InstanceBackupSchedule{
 		Name: "daily",
 		Cron: "0 0 * * *",
-		Retention: &corev1alpha1.BackupScheduleRetention{
-			Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+		Retention: &oecorev1.BackupScheduleRetention{
+			Type:     oecorev1.BackupScheduleRetentionTypeTime,
 			Duration: "1d",
 		},
 	}
 	key := dbStoragePath + "/backup.2026-12-01T00:00:00Z.sql"
-	backup := &backupv1alpha1.Backup{
+	backup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        "old-run",
 			Namespace:   "ns",
 			Annotations: map[string]string{backupObjectKeyAnnotation: key},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef:   commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef:   commonv1.ObjectRef{Name: "s3"},
 			ScheduleName: "daily",
 		},
-		Status: backupv1alpha1.BackupStatus{
+		Status: backupv1.BackupStatus{
 			CompletedAt: ptr.To(metav1.NewTime(time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC))),
 		},
 	}
@@ -487,15 +487,15 @@ func TestPruneMirroredScheduledBackupsKeepsAvailableData(t *testing.T) {
 
 	require.NoError(t, pruneMirroredScheduledBackups(
 		c, time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)))
-	assert.NoError(t, c.Get(&backupv1alpha1.Backup{}, backup.Name))
+	assert.NoError(t, c.Get(&backupv1.Backup{}, backup.Name))
 }
 
 func TestCleanupBackupScheduledRunIsNoop(t *testing.T) {
 	c := newContextForInstance(t, testInstance())
 	p := &MariaDBProvider{}
-	done, err := p.CleanupBackup(c, &backupv1alpha1.Backup{
+	done, err := p.CleanupBackup(c, &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc-1", Namespace: "ns"},
-		Spec:       backupv1alpha1.BackupSpec{ScheduleName: "daily"},
+		Spec:       backupv1.BackupSpec{ScheduleName: "daily"},
 	})
 	require.NoError(t, err)
 	assert.True(t, done)
@@ -505,20 +505,20 @@ func TestCleanupBackupScheduledRunIsNoop(t *testing.T) {
 // is synced again when the provider restarts.
 func TestSyncBackupScheduledRunWithoutJob(t *testing.T) {
 	for name, tc := range map[string]struct {
-		state     backupv1alpha1.BackupState
+		state     backupv1.BackupState
 		objectKey string
-		want      backupv1alpha1.BackupState
+		want      backupv1.BackupState
 	}{
-		"succeeded":                        {state: backupv1alpha1.BackupStateSucceeded, want: backupv1alpha1.BackupStateSucceeded},
-		"failed":                           {state: backupv1alpha1.BackupStateFailed, want: backupv1alpha1.BackupStateFailed},
-		"moved back by an earlier release": {state: backupv1alpha1.BackupStatePending, objectKey: "db/backup.sql", want: backupv1alpha1.BackupStateSucceeded},
-		"never finished":                   {state: backupv1alpha1.BackupStatePending, want: backupv1alpha1.BackupStatePending},
+		"succeeded":                        {state: backupv1.BackupStateSucceeded, want: backupv1.BackupStateSucceeded},
+		"failed":                           {state: backupv1.BackupStateFailed, want: backupv1.BackupStateFailed},
+		"moved back by an earlier release": {state: backupv1.BackupStatePending, objectKey: "db/backup.sql", want: backupv1.BackupStateSucceeded},
+		"never finished":                   {state: backupv1.BackupStatePending, want: backupv1.BackupStatePending},
 	} {
 		t.Run(name, func(t *testing.T) {
-			backup := &backupv1alpha1.Backup{
+			backup := &backupv1.Backup{
 				ObjectMeta: metav1.ObjectMeta{Name: "mdb-sched-abc-1", Namespace: "ns"},
-				Spec:       backupv1alpha1.BackupSpec{ScheduleName: "daily"},
-				Status:     backupv1alpha1.BackupStatus{State: tc.state},
+				Spec:       backupv1.BackupSpec{ScheduleName: "daily"},
+				Status:     backupv1.BackupStatus{State: tc.state},
 			}
 			if tc.objectKey != "" {
 				backup.Annotations = map[string]string{backupObjectKeyAnnotation: tc.objectKey}

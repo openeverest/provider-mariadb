@@ -1,6 +1,6 @@
 # Every instance is ready, serves the certificate of its source and publishes
 # the CA clients verify it with.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: tls-managed
@@ -8,7 +8,7 @@ status:
   phase: Provisioned
   (conditions[?type == 'Ready'].status | [0]): "True"
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: tls-issuer
@@ -16,7 +16,7 @@ status:
   phase: Provisioned
   (conditions[?type == 'Ready'].status | [0]): "True"
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: tls-own

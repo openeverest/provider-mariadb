@@ -1,5 +1,5 @@
 # Two nodes on the standalone topology, which runs a single node.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-mariadb-admission

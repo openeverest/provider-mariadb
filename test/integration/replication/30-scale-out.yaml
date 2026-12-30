@@ -1,7 +1,7 @@
 # Scale the replication cluster out from 3 to 4 nodes. The new replica is seeded
 # from a physical backup of the cluster, staged in the Instance's backup storage
 # through the provider-managed PhysicalBackup template.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-replication

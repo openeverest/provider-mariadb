@@ -2,7 +2,7 @@
 # spec.dataSource. The provider sets MariaDB.spec.bootstrapFrom with the Logical
 # content type, and the operator restores the dump once the cluster is up.
 # backup must be enabled with the same storage the source backup used.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: logical-restored

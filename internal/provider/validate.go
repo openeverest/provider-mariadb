@@ -28,9 +28,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
 	"github.com/openeverest/openeverest/api/v2/contract/definitions"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
@@ -146,10 +146,10 @@ func validateUserSecretReference(c *controller.Context) (field.ErrorList, error)
 	}
 
 	ds := c.Instance().Spec.DataSource
-	if ds == nil || ds.Type != backupv1alpha1.DataSourceTypeBackup || ds.Backup == nil {
+	if ds == nil || ds.Type != backupv1.DataSourceTypeBackup || ds.Backup == nil {
 		return nil, nil
 	}
-	backup := &backupv1alpha1.Backup{}
+	backup := &backupv1.Backup{}
 	backupRef := ds.Backup.BackupRef.Name
 	backupPath := field.NewPath("spec", "dataSource", "backup", "backupRef", "name")
 	if err := c.Get(backup, backupRef); err != nil {
@@ -166,11 +166,11 @@ func validateUserSecretReference(c *controller.Context) (field.ErrorList, error)
 		return nil, nil
 	}
 	switch backup.Spec.Origin.Type {
-	case backupv1alpha1.BackupOriginTypeInstance:
+	case backupv1.BackupOriginTypeInstance:
 		return field.ErrorList{field.Forbidden(field.NewPath("spec", "userSecretRef"),
 			"must not be set when restoring a logical backup of an Instance; the provider copies the source credentials",
 		)}, nil
-	case backupv1alpha1.BackupOriginTypeExternal:
+	case backupv1.BackupOriginTypeExternal:
 		if password, ok := secretValue(secret, rootPasswordSecretKey); !ok || len(password) == 0 {
 			return field.ErrorList{field.Invalid(path, ref.Name,
 				fmt.Sprintf("an external logical backup requires %q to match the source database", rootPasswordSecretKey),
@@ -195,7 +195,7 @@ func unsafeBootstrapPassword(password []byte) string {
 }
 
 // validateEngine checks the engine's node count, storage size, Service and scheduling.
-func validateEngine(in *corev1alpha1.Instance) field.ErrorList {
+func validateEngine(in *oecorev1.Instance) field.ErrorList {
 	engine, ok := in.Spec.Components[common.ComponentEngine]
 	if !ok {
 		return field.ErrorList{field.Required(enginePath, "")}
@@ -211,7 +211,7 @@ func validateEngine(in *corev1alpha1.Instance) field.ErrorList {
 }
 
 // validateEngineReplicas checks the engine's node count against its topology.
-func validateEngineReplicas(in *corev1alpha1.Instance) field.ErrorList {
+func validateEngineReplicas(in *oecorev1.Instance) field.ErrorList {
 	path := enginePath.Child("replicas")
 	replicas := engineReplicas(in)
 
@@ -239,7 +239,7 @@ func validateEngineReplicas(in *corev1alpha1.Instance) field.ErrorList {
 }
 
 // validateServiceAndScheduling checks a component's Service type and affinity against the operator's.
-func validateServiceAndScheduling(path *field.Path, component corev1alpha1.ComponentSpec) field.ErrorList {
+func validateServiceAndScheduling(path *field.Path, component oecorev1.ComponentSpec) field.ErrorList {
 	var errs field.ErrorList
 	if svc := component.Service; svc != nil && svc.Type != "" && !slices.Contains(supportedServiceTypes, svc.Type) {
 		errs = append(errs, field.NotSupported(path.Child("service", "type"), svc.Type, supportedServiceTypes))
@@ -253,7 +253,7 @@ func validateServiceAndScheduling(path *field.Path, component corev1alpha1.Compo
 }
 
 // validateProxy checks MaxScale when the proxy enables it.
-func validateProxy(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance) field.ErrorList {
+func validateProxy(spec *oecorev1.ProviderSpec, in *oecorev1.Instance) field.ErrorList {
 	enabled, err := isProxyEnabled(in)
 	if err != nil {
 		return field.ErrorList{field.Invalid(proxyPath.Child("parameters"), field.OmitValueType{}, err.Error())}
@@ -279,7 +279,7 @@ func validateProxy(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance) f
 }
 
 // validateImage checks that the component's image resolves.
-func validateImage(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance, path *field.Path, name string) field.ErrorList {
+func validateImage(spec *oecorev1.ProviderSpec, in *oecorev1.Instance, path *field.Path, name string) field.ErrorList {
 	if componentImage(spec, in, name) != "" {
 		return nil
 	}
@@ -289,7 +289,7 @@ func validateImage(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance, p
 }
 
 // validatePITR checks that binary logs of a replication primary go to one storage with a physical base backup.
-func validatePITR(in *corev1alpha1.Instance) field.ErrorList {
+func validatePITR(in *oecorev1.Instance) field.ErrorList {
 	backup := in.Spec.Backup
 	if backup == nil || !backup.Enabled {
 		return nil
@@ -324,9 +324,9 @@ func validatePITR(in *corev1alpha1.Instance) field.ErrorList {
 }
 
 // validateDataSource rejects a point-in-time recovery the operator would stop at the base backup.
-func validateDataSource(in *corev1alpha1.Instance) field.ErrorList {
+func validateDataSource(in *oecorev1.Instance) field.ErrorList {
 	ds := in.Spec.DataSource
-	if ds == nil || ds.Type != backupv1alpha1.DataSourceTypePointInTime || provisioned(in) ||
+	if ds == nil || ds.Type != backupv1.DataSourceTypePointInTime || provisioned(in) ||
 		normalizeTopology(in.GetTopologyType()) == definition.TopologyTypeReplication {
 		return nil
 	}
@@ -340,7 +340,7 @@ func validateDataSource(in *corev1alpha1.Instance) field.ErrorList {
 // bundle it applies the first time a reconcile gets through the provider, and
 // keeps it from then on. The phase does not tell: an Instance stays Pending
 // until its database is first available, long after its pods were started.
-func provisioned(in *corev1alpha1.Instance) bool {
+func provisioned(in *oecorev1.Instance) bool {
 	return in != nil && in.Status.Version != ""
 }
 
@@ -354,7 +354,7 @@ type engineState struct {
 }
 
 // instanceEngineState is the engine an Instance deploys.
-func instanceEngineState(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance) engineState {
+func instanceEngineState(spec *oecorev1.ProviderSpec, in *oecorev1.Instance) engineState {
 	engine := in.Spec.Components[common.ComponentEngine]
 	size := engineStorageSize(engine)
 	state := engineState{
@@ -381,7 +381,7 @@ func mariaDBEngineState(mdb *mariadbv1alpha1.MariaDB) engineState {
 }
 
 // validateEngineChange rejects the engine changes the running cluster cannot apply.
-func validateEngineChange(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance, current engineState) field.ErrorList {
+func validateEngineChange(spec *oecorev1.ProviderSpec, in *oecorev1.Instance, current engineState) field.ErrorList {
 	desired := instanceEngineState(spec, in)
 	if desired.topology != current.topology {
 		return field.ErrorList{field.Invalid(field.NewPath("spec", "topology", "type"), in.GetTopologyType(),
@@ -418,7 +418,7 @@ func validateEngineChange(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Inst
 }
 
 // engineVersionPath is the field that selects the engine's version.
-func engineVersionPath(in *corev1alpha1.Instance) *field.Path {
+func engineVersionPath(in *oecorev1.Instance) *field.Path {
 	engine := in.Spec.Components[common.ComponentEngine]
 	switch {
 	case engine.Image != "":
@@ -431,7 +431,7 @@ func engineVersionPath(in *corev1alpha1.Instance) *field.Path {
 }
 
 // engineReplicas is the engine's node count, or its topology's default.
-func engineReplicas(in *corev1alpha1.Instance) int32 {
+func engineReplicas(in *oecorev1.Instance) int32 {
 	if replicas := in.Spec.Components[common.ComponentEngine].Replicas; replicas != nil {
 		return *replicas
 	}
@@ -439,7 +439,7 @@ func engineReplicas(in *corev1alpha1.Instance) int32 {
 }
 
 // componentImage is the image Sync deploys for the named component once the runtime resolves its version bundle.
-func componentImage(spec *corev1alpha1.ProviderSpec, in *corev1alpha1.Instance, name string) string {
+func componentImage(spec *oecorev1.ProviderSpec, in *oecorev1.Instance, name string) string {
 	component := in.Spec.Components[name]
 	if component.Image != "" {
 		return component.Image

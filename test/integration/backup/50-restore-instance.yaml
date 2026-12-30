@@ -2,7 +2,7 @@
 # spec.dataSource. The provider sets MariaDB.spec.bootstrapFrom to restore the
 # physical snapshot into this fresh cluster. backup must be enabled with the
 # same storage the source backup used (required by the dataSource validation).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: physical-restored

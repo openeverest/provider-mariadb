@@ -67,7 +67,7 @@ spec:
             file: 10-backupstorage.yaml
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: BackupStorage
               metadata:
                 name: import-s3
@@ -76,7 +76,7 @@ spec:
         # The mariadb BackupClass advertises import support.
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: BackupClass
               metadata:
                 name: mariadb
@@ -219,7 +219,7 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: import-source
         - wait:
@@ -340,17 +340,17 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: Restore
               name: import-inplace
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: import-logical
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: import-physical
 
@@ -398,7 +398,7 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: import-pitr
         - wait:

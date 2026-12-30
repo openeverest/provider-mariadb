@@ -6,7 +6,7 @@ metadata:
   name: test-instance-monitoring-metrics
 ---
 # No binding survives its Instance entry.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   labels:

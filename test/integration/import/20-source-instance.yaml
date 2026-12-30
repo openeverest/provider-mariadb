@@ -1,7 +1,7 @@
 # The Instance whose backups are later imported: an async replication MariaDB
 # with PITR enabled, so its storage path holds physical base backups and
 # archived binary logs, plus an on-demand logical backup.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: import-source

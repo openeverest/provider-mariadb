@@ -1,6 +1,6 @@
 # A 3-node async replication MariaDB Instance fronted by MaxScale, used by the
 # MaxScale proxy suite.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-maxscale

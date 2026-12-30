@@ -4,7 +4,7 @@ Plan for `provider-mariadb`, the MariaDB provider for OpenEverest.
 
 Everything below is expressed in terms of the three moving parts:
 
-- **SDK** — `github.com/openeverest/openeverest/v2` (`Instance` API, `provider-runtime/controller`
+- **SDK** — `github.com/openeverest/openeverest/{api,provider-runtime}/v2` (`Instance` API, `provider-runtime/controller`
   helpers, backup/BackupClass/BackupStorage types, maintenance gating).
 - **Operator** — `github.com/mariadb-operator/mariadb-operator/v26` (`MariaDB`, `MaxScale`,
   `Backup`, `PhysicalBackup`, `PointInTimeRecovery`, `Restore` CRs). Baseline: **26.10.2**.

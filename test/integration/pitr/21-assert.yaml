@@ -1,6 +1,6 @@
 # The source cluster is provisioned and Ready, and its connection Secret carries
 # generated credentials.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: pitr-source

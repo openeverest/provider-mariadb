@@ -33,10 +33,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -51,28 +51,28 @@ type syncHarness struct {
 	applied []map[string]any
 }
 
-func newSyncHarness(t *testing.T, topology string, components map[string]corev1alpha1.ComponentSpec, objs ...client.Object) *syncHarness {
+func newSyncHarness(t *testing.T, topology string, components map[string]oecorev1.ComponentSpec, objs ...client.Object) *syncHarness {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, monitoringv1alpha1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, monitoringv1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
 
-	all := map[string]corev1alpha1.ComponentSpec{
+	all := map[string]oecorev1.ComponentSpec{
 		common.ComponentEngine: {Type: common.ComponentTypeMariaDB, Image: "mariadb:12.3"},
 	}
 	for name, comp := range components {
 		all[name] = comp
 	}
-	in := &corev1alpha1.Instance{
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: "uid"},
-		Spec:       corev1alpha1.InstanceSpec{Components: all},
+		Spec:       oecorev1.InstanceSpec{Components: all},
 	}
 	if topology != "" {
-		in.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		in.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 
 	// A MariaDB the test starts from is one an earlier Sync applied, so the
@@ -105,9 +105,9 @@ func newSyncHarness(t *testing.T, topology string, components map[string]corev1a
 
 // controlledByInstance makes the Instance the controller owner of obj, as Apply does
 // when it creates it.
-func controlledByInstance(obj client.Object, in *corev1alpha1.Instance) {
+func controlledByInstance(obj client.Object, in *oecorev1.Instance) {
 	obj.SetOwnerReferences(append(obj.GetOwnerReferences(),
-		*metav1.NewControllerRef(in, corev1alpha1.GroupVersion.WithKind("Instance"))))
+		*metav1.NewControllerRef(in, oecorev1.GroupVersion.WithKind("Instance"))))
 }
 
 // lastSpec returns the spec of the most recent apply.
@@ -147,7 +147,7 @@ func TestSyncMariaDB_Repeatable(t *testing.T) {
 func TestSyncMariaDB_PhysicalRestoreResetsGeneratedCredentials(t *testing.T) {
 	source := physicalBackup("backup-1")
 	source.Namespace = "default"
-	source.Status.State = backupv1alpha1.BackupStateSucceeded
+	source.Status.State = backupv1.BackupStateSucceeded
 	source.Status.Path = dbStoragePath
 	source.Status.CompletedAt = ptr.To(metav1.Now())
 	storage := s3BackupStorage("s3", "https://minio.example.com:9000")
@@ -189,7 +189,7 @@ func TestSyncMariaDB_StopsDeclaringMetricsWhenNoLongerRequired(t *testing.T) {
 func TestDesiredMariaDB_SchedulingPolicy(t *testing.T) {
 	h := newSyncHarness(t, "galera", nil)
 	engine := h.Instance().Spec.Components[common.ComponentEngine]
-	engine.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{
+	engine.SchedulingPolicy = &commonv1.SchedulingPolicy{
 		NodeSelector: map[string]string{"disktype": "ssd"},
 		Tolerations:  []corev1.Toleration{{Key: "dedicated", Operator: corev1.TolerationOpExists}},
 		TopologySpreadConstraints: &[]corev1.TopologySpreadConstraint{
@@ -230,11 +230,11 @@ func TestDesiredMariaDB_SkipsReplicaStartOutsideReplicationTopology(t *testing.T
 	}
 	for _, tt := range tests {
 		t.Run(tt.topology+"/"+strconv.FormatBool(tt.userConfig != ""), func(t *testing.T) {
-			var components map[string]corev1alpha1.ComponentSpec
+			var components map[string]oecorev1.ComponentSpec
 			if tt.userConfig != "" {
 				params, err := json.Marshal(map[string]string{"configuration": tt.userConfig})
 				require.NoError(t, err)
-				components = map[string]corev1alpha1.ComponentSpec{common.ComponentEngine: {
+				components = map[string]oecorev1.ComponentSpec{common.ComponentEngine: {
 					Type: common.ComponentTypeMariaDB, Image: "mariadb:12.3", Parameters: &runtime.RawExtension{Raw: params},
 				}}
 			}
@@ -455,7 +455,7 @@ func TestCleanupMariaDB_OrphanRetainsDataPVCs(t *testing.T) {
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: userSecretName("test"), Namespace: "default"}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: rootSecretName("test"), Namespace: "default"}},
 	)
-	h.Instance().Spec.DeletionPolicy = corev1alpha1.InstanceDeletionPolicyOrphan
+	h.Instance().Spec.DeletionPolicy = oecorev1.InstanceDeletionPolicyOrphan
 
 	require.NoError(t, CleanupMariaDB(h.Context))
 
@@ -493,7 +493,7 @@ func TestCleanupMariaDB_StorageReclaimPolicy(t *testing.T) {
 			// Copied from userSecretRef, so owned by the Instance.
 			copied := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
 				Name: userSecretName("test"), Namespace: "default",
-				OwnerReferences: []metav1.OwnerReference{{APIVersion: "core.openeverest.io/v1alpha1", Kind: "Instance", Name: "test", UID: "uid"}},
+				OwnerReferences: []metav1.OwnerReference{{APIVersion: "core.openeverest.io/v1", Kind: "Instance", Name: "test", UID: "uid"}},
 			}}
 			h := newSyncHarness(t, "galera", nil, copied,
 				pvc("storage-test-0", mariadbPodLabels("test")),
@@ -503,7 +503,7 @@ func TestCleanupMariaDB_StorageReclaimPolicy(t *testing.T) {
 			engine.Parameters = &runtime.RawExtension{Raw: []byte(`{"storageReclaimPolicy":"` + tc.policy + `"}`)}
 			h.Instance().Spec.Components[common.ComponentEngine] = engine
 			if tc.orphan {
-				h.Instance().Spec.DeletionPolicy = corev1alpha1.InstanceDeletionPolicyOrphan
+				h.Instance().Spec.DeletionPolicy = oecorev1.InstanceDeletionPolicyOrphan
 			}
 
 			require.NoError(t, CleanupMariaDB(h.Context))

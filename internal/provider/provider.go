@@ -27,8 +27,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/backupclasses"
@@ -73,7 +73,7 @@ func New() *MariaDBProvider {
 				appsv1.AddToScheme,
 				// Sync lists MonitoringBindings and the conformance harness's
 				// scheme has only these.
-				monitoringv1alpha1.AddToScheme,
+				monitoringv1.AddToScheme,
 			},
 			WatchConfigs: []controller.WatchConfig{
 				// Re-enqueue the Instance when its owned MariaDB CR changes
@@ -89,7 +89,7 @@ func New() *MariaDBProvider {
 				// reporting it as soon as it reaches a terminal state. Restores
 				// are not owned by the Instance, so map them via
 				// spec.instanceRef.
-				controller.WatchExternal(&backupv1alpha1.Restore{},
+				controller.WatchExternal(&backupv1.Restore{},
 					handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance()),
 				),
 				// Re-enqueue when a StatefulSet rolls out: the operator can

@@ -38,8 +38,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -95,18 +95,18 @@ func (f *fakeImportS3) GetObject(
 func useFakeImportS3(t *testing.T, f *fakeImportS3) {
 	t.Helper()
 	orig := newImportS3Client
-	newImportS3Client = func(context.Context, client.Client, *backupv1alpha1.BackupStorage) (importS3Client, error) {
+	newImportS3Client = func(context.Context, client.Client, *backupv1.BackupStorage) (importS3Client, error) {
 		return f, nil
 	}
 	t.Cleanup(func() { newImportS3Client = orig })
 }
 
-func testBackupImport() *backupv1alpha1.BackupImport {
-	return &backupv1alpha1.BackupImport{
+func testBackupImport() *backupv1.BackupImport {
+	return &backupv1.BackupImport{
 		ObjectMeta: metav1.ObjectMeta{Name: "dr", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupImportSpec{
-			ClassRef:   commonv1alpha1.ObjectRef{Name: backupClassName},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+		Spec: backupv1.BackupImportSpec{
+			ClassRef:   commonv1.ObjectRef{Name: backupClassName},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
 	}
 }
@@ -178,7 +178,7 @@ binlogs:
 
 	out, err := p.ImportBackups(context.Background(), testBackupImport(), s3BackupStorage("s3", "https://minio:9000"))
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupImportStateSucceeded, out.State)
+	assert.Equal(t, backupv1.BackupImportStateSucceeded, out.State)
 	assert.Greater(t, f.listed, 1, "listing is paginated")
 
 	var paths []string
@@ -198,13 +198,13 @@ binlogs:
 	assert.Empty(t, elsewhere.Labels)
 	assert.Equal(t, "9", physical.Annotations[sizeAnnotation])
 
-	assert.Equal(t, backupv1alpha1.BackupOriginTypeExternal, physical.Spec.Origin.Type)
+	assert.Equal(t, backupv1.BackupOriginTypeExternal, physical.Spec.Origin.Type)
 	assert.True(t, time.Date(2026, 2, 20, 18, 1, 4, 0, time.UTC).Equal(physical.Spec.Origin.External.StartedAt.Time))
 	assert.True(t, modified.Equal(physical.Spec.Origin.External.CompletedAt.Time))
 	assert.Equal(t, "11.8.2-MariaDB-log", physical.Spec.Origin.External.SourceMetadata.EngineVersion)
 	assert.Equal(t, backupTypePhysical, physical.Spec.Origin.External.SourceMetadata.BackupType)
 	assert.Empty(t, elsewhere.Spec.Origin.External.SourceMetadata.EngineVersion)
-	assert.Equal(t, backupv1alpha1.BackupDeletionPolicyRetain, physical.Spec.DeletionPolicy)
+	assert.Equal(t, backupv1.BackupDeletionPolicyRetain, physical.Spec.DeletionPolicy)
 	assert.Equal(t, "s3", physical.Spec.StorageRef.Name)
 	assert.Equal(t, backupClassName, physical.Spec.ClassRef.Name)
 
@@ -227,7 +227,7 @@ func TestImportBackupsWithoutObjectStoreFails(t *testing.T) {
 
 	out, err := p.ImportBackups(context.Background(), testBackupImport(), storage)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupImportStateFailed, out.State)
+	assert.Equal(t, backupv1.BackupImportStateFailed, out.State)
 }
 
 func TestSourceLabels(t *testing.T) {
@@ -240,28 +240,28 @@ func TestSourceLabels(t *testing.T) {
 
 // importedBackupOf is a Backup as a BackupImport imports it from the storage
 // path of the "src" Instance.
-func importedBackupOf(name, backupType, file string, startedAt time.Time) *backupv1alpha1.Backup {
-	return &backupv1alpha1.Backup{
+func importedBackupOf(name, backupType, file string, startedAt time.Time) *backupv1.Backup {
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: "ns",
 			Labels:    map[string]string{sourceInstanceLabel: "src", sourceNamespaceLabel: "ns"},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type: backupv1alpha1.BackupOriginTypeExternal,
-				External: &backupv1alpha1.BackupOriginExternal{
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type: backupv1.BackupOriginTypeExternal,
+				External: &backupv1.BackupOriginExternal{
 					Path:        "backups/ns/src/uid-src/s3/" + file,
 					StartedAt:   metav1.NewTime(startedAt),
 					CompletedAt: metav1.NewTime(startedAt.Add(time.Minute)),
 				},
 			},
-			ClassRef:   commonv1alpha1.ObjectRef{Name: backupClassName},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			ClassRef:   commonv1.ObjectRef{Name: backupClassName},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 			Parameters: &runtime.RawExtension{Raw: []byte(fmt.Sprintf(`{"type":%q}`, backupType))},
 		},
-		Status: backupv1alpha1.BackupStatus{
-			State:       backupv1alpha1.BackupStateSucceeded,
+		Status: backupv1.BackupStatus{
+			State:       backupv1.BackupStateSucceeded,
 			CompletedAt: &metav1.Time{Time: startedAt.Add(time.Minute)},
 		},
 	}
@@ -305,13 +305,13 @@ func TestSyncRestoreRejectsImportedBackup(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
 	backup := importedBackupOf("imp", backupTypeLogical, "backup.2026-02-20T18:00:04Z.sql", time.Now())
 	backup.Labels[sourceInstanceLabel] = "db"
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "imp"}},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "imp"}},
 			},
 		},
 	}
@@ -319,7 +319,7 @@ func TestSyncRestoreRejectsImportedBackup(t *testing.T) {
 
 	out, err := (&MariaDBProvider{}).SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, out.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, out.State)
 	assert.Contains(t, out.Message, "spec.dataSource")
 	assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.Restore{}, "restore-1")))
 }
@@ -338,7 +338,7 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 
 	t.Run("date target recovers from the latest base before it", func(t *testing.T) {
 		date := metav1.NewTime(t1.Add(time.Hour))
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, &date)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetDate, &date)
 		c := newPITRContext(t, in, imports...)
 
 		bootstrap, sourceInstance, err := resolveBootstrapFrom(c)
@@ -369,7 +369,7 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 	})
 
 	t.Run("latest target recovers from the latest base", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		c := newPITRContext(t, in, imports...)
 
 		bootstrap, _, err := resolveBootstrapFrom(c)
@@ -382,7 +382,7 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 
 	t.Run("a date before every imported base is a data source error", func(t *testing.T) {
 		date := metav1.NewTime(t1.Add(-time.Hour))
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, &date)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetDate, &date)
 		c := newPITRContext(t, in, imports...)
 
 		_, _, err := resolveBootstrapFrom(c)
@@ -392,14 +392,14 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 	})
 
 	t.Run("waits for an import when nothing is imported", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		c := newPITRContext(t, in, storage, logical, onOther)
 
 		_, _, err := resolveBootstrapFrom(c)
 		assert.True(t, controller.IsWaitError(err))
 	})
 
-	fromNamespace := func(name, ns string, at time.Time) *backupv1alpha1.Backup {
+	fromNamespace := func(name, ns string, at time.Time) *backupv1.Backup {
 		file := "physicalbackup-" + at.Format(physicalBackupLayout) + ".xb"
 		b := importedBackupOf(name, backupTypePhysical, file, at)
 		b.Labels[sourceNamespaceLabel] = ns
@@ -408,7 +408,7 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 	}
 	latestBase := func(t *testing.T, objs ...client.Object) (string, error) {
 		t.Helper()
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		c := newPITRContext(t, in, append([]client.Object{storage}, objs...)...)
 		if _, _, err := resolveBootstrapFrom(c); err != nil {
 			return "", err
@@ -438,7 +438,7 @@ func TestResolvePointInTimeBootstrapFromImport(t *testing.T) {
 	})
 
 	t.Run("the source PITR CR is preferred while it exists", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		sourcePITR := &mariadbv1alpha1.PointInTimeRecovery{
 			ObjectMeta: metav1.ObjectMeta{Name: pitrCRName("src"), Namespace: "ns"},
 		}

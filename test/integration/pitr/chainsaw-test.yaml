@@ -67,7 +67,7 @@ spec:
             file: 10-backupstorage.yaml
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: BackupStorage
               metadata:
                 name: seaweedfs-s3
@@ -77,7 +77,7 @@ spec:
         # (Accepted), and core publishes it as Compatible with this provider.
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: BackupClass
               metadata:
                 name: mariadb
@@ -272,16 +272,16 @@ spec:
               test -s "$state/old-prefix"
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: pitr-restored
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: pitr-source
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: pitr-source
             timeout: 3m
@@ -328,7 +328,7 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: pitr-source
         - wait:

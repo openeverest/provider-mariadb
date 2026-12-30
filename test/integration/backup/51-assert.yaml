@@ -1,7 +1,7 @@
 # The restored cluster comes up Ready and reports the initial seeding as done.
 # The DataSourceReady condition is selected by type (chainsaw matches arrays
 # positionally, so a bare list element would be compared against conditions[0]).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: physical-restored

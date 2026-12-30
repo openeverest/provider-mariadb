@@ -7,7 +7,7 @@
 # To bring your own certificate instead of an issuer, set
 # certificateSecretName to a Secret with tls.crt, tls.key and ca.crt; see the
 # README for the names it must be valid for.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mariadb-tls

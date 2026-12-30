@@ -10,7 +10,7 @@
 #
 # The topology is immutable: an existing standalone instance cannot be switched
 # to Galera (or vice versa).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mariadb-galera

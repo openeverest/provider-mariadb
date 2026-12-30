@@ -23,8 +23,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/components"
@@ -43,7 +43,7 @@ func maxScaleName(instanceName string) string {
 
 // isProxyEnabled reports whether the proxy component requests MaxScale. A proxy
 // component without parameters is treated as disabled, making MaxScale opt-in.
-func isProxyEnabled(in *corev1alpha1.Instance) (bool, error) {
+func isProxyEnabled(in *oecorev1.Instance) (bool, error) {
 	proxy, ok := in.Spec.Components[common.ComponentProxy]
 	if !ok || proxy.Parameters == nil || proxy.Parameters.Raw == nil {
 		return false, nil
@@ -105,7 +105,7 @@ func pruneMaxScaleZeroDefaults(obj map[string]any) {
 }
 
 // maxScaleReplicas is the proxy's pod count, or its default.
-func maxScaleReplicas(in *corev1alpha1.Instance) int32 {
+func maxScaleReplicas(in *oecorev1.Instance) int32 {
 	if replicas := in.Spec.Components[common.ComponentProxy].Replicas; replicas != nil {
 		return *replicas
 	}
@@ -133,7 +133,7 @@ func desiredMaxScale(c *controller.Context) (*mariadbv1alpha1.MaxScale, error) {
 		}
 	}
 
-	scheduling := ptr.Deref(proxy.SchedulingPolicy, commonv1alpha1.SchedulingPolicy{})
+	scheduling := ptr.Deref(proxy.SchedulingPolicy, commonv1.SchedulingPolicy{})
 
 	tlsSettings, err := resolveTLSSettings(c.Instance())
 	if err != nil {

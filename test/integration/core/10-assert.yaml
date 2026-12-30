@@ -4,7 +4,7 @@
 # from it. Chainsaw asserts are partial: only the fields listed here are
 # checked. The password refs verify that root and initial-user passwords land
 # in separate Secrets so the operator generates both keys.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-instance

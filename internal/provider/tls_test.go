@@ -31,8 +31,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -45,17 +45,17 @@ func newTLSContext(t *testing.T, topology, params string, objs ...client.Object)
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatalf("add core scheme: %v", err)
 	}
-	if err := corev1alpha1.AddToScheme(scheme); err != nil {
+	if err := oecorev1.AddToScheme(scheme); err != nil {
 		t.Fatalf("add OpenEverest scheme: %v", err)
 	}
 	if err := mariadbv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatalf("add MariaDB scheme: %v", err)
 	}
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB},
 			},
 		},
@@ -64,7 +64,7 @@ func newTLSContext(t *testing.T, topology, params string, objs ...client.Object)
 		instance.Spec.Parameters = &runtime.RawExtension{Raw: []byte(params)}
 	}
 	if topology != "" {
-		instance.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		instance.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 
 	objects := append([]client.Object{instance}, objs...)
@@ -177,7 +177,7 @@ func TestBuildConnectionDetailsEscapesURIUserInfo(t *testing.T) {
 	objs := connectionSecrets("test")
 	objs[0].(*corev1.Secret).Data[userPasswordSecretKey] = []byte(`p@ss:/?#[]`)
 	c := newTLSContext(t, "", `{"tls":{"mode":"disabled"}}`, objs...)
-	c.Instance().Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: "supplied"}
+	c.Instance().Spec.UserSecretRef = &commonv1.SecretRef{Name: "supplied"}
 	details, err := buildConnectionDetails(c, nil)
 	require.NoError(t, err)
 

@@ -31,6 +31,8 @@ import (
 // one is enabled: proxy fields need spec.components.proxy.parameters.enabled.
 // Other entries take values the probes cannot generate.
 var gatedPaths = map[string]string{
+	"spec.components.proxy.image":                            "applied only while the proxy is enabled",
+	"spec.components.proxy.version":                          "applied only while the proxy is enabled",
 	"spec.components.proxy.replicas":                         "applied only while the proxy is enabled",
 	"spec.components.proxy.service.type":                     "applied only while the proxy is enabled",
 	"spec.components.engine.parameters.storageReclaimPolicy": "consumed during provider cleanup instead of applied to an operator resource",

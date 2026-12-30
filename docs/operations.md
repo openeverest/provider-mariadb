@@ -155,7 +155,7 @@ An in-place restore is supported only for a logical Backup taken from the same
 Instance:
 
 ```yaml
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: Restore
 metadata:
   name: restore-my-instance

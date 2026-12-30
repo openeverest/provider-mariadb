@@ -1,7 +1,7 @@
 # Expected outcome of the cluster-running step: MaxScale reports a primary
 # server, failover stays with the operator, and the connection details published
 # by the runtime point at the MaxScale Service.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-maxscale

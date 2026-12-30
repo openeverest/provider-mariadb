@@ -28,7 +28,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/openeverestcompat"
@@ -46,14 +46,14 @@ type backupDataClient interface {
 }
 
 var newBackupDataClient = func(
-	ctx context.Context, c client.Client, storage *backupv1alpha1.BackupStorage,
+	ctx context.Context, c client.Client, storage *backupv1.BackupStorage,
 ) (backupDataClient, error) {
 	return openeverestcompat.NewS3Client(ctx, c, storage)
 }
 
 func purgeBackupData(
 	c *controller.Context,
-	backup *backupv1alpha1.Backup,
+	backup *backupv1.Backup,
 	backupType string,
 	startedAt, completedAt *metav1.Time,
 ) error {
@@ -94,7 +94,7 @@ func purgeBackupData(
 
 func backupDataKeys(
 	c *controller.Context,
-	backup *backupv1alpha1.Backup,
+	backup *backupv1.Backup,
 	backupType string,
 	startedAt, completedAt *metav1.Time,
 ) ([]string, backupDataClient, string, error) {
@@ -125,7 +125,7 @@ func backupDataKeys(
 	return keys, s3c, s3Location.Bucket, nil
 }
 
-func backupDataAvailable(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
+func backupDataAvailable(c *controller.Context, backup *backupv1.Backup) (bool, error) {
 	key := ""
 	if backup.Annotations != nil {
 		key = backup.Annotations[backupObjectKeyAnnotation]

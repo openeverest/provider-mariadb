@@ -24,8 +24,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -44,9 +44,9 @@ func resolveBootstrapFrom(c *controller.Context) (*mariadbv1alpha1.BootstrapFrom
 		return nil, "", nil
 	}
 	switch ds.Type {
-	case backupv1alpha1.DataSourceTypeBackup:
+	case backupv1.DataSourceTypeBackup:
 		return resolveBackupBootstrapFrom(c, ds)
-	case backupv1alpha1.DataSourceTypePointInTime:
+	case backupv1.DataSourceTypePointInTime:
 		return resolvePointInTimeBootstrapFrom(c, ds)
 	default:
 		return nil, "", nil
@@ -59,13 +59,13 @@ func resolveBootstrapFrom(c *controller.Context) (*mariadbv1alpha1.BootstrapFrom
 // cluster is up, which keeps it unready until the restore completes.
 func resolveBackupBootstrapFrom(
 	c *controller.Context,
-	ds *backupv1alpha1.DataSource,
+	ds *backupv1.DataSource,
 ) (*mariadbv1alpha1.BootstrapFrom, string, error) {
 	if ds.Backup == nil {
 		return nil, "", nil
 	}
 
-	sourceBackup := &backupv1alpha1.Backup{}
+	sourceBackup := &backupv1.Backup{}
 	if err := c.Get(sourceBackup, ds.Backup.BackupRef.Name); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, "", controller.WaitFor(
@@ -81,13 +81,13 @@ func resolveBackupBootstrapFrom(
 	if isPhysical(params) {
 		contentType = mariadbv1alpha1.BackupContentTypePhysical
 	}
-	if sourceBackup.Status.State == backupv1alpha1.BackupStateFailed {
+	if sourceBackup.Status.State == backupv1.BackupStateFailed {
 		return nil, "", &controller.DataSourceConfigError{
-			Reason:  corev1alpha1.ReasonDataSourceSourceBackupNotSucceeded,
+			Reason:  oecorev1.ReasonDataSourceSourceBackupNotSucceeded,
 			Message: fmt.Sprintf("source Backup %q failed; cannot seed", sourceBackup.Name),
 		}
 	}
-	if sourceBackup.Status.State != backupv1alpha1.BackupStateSucceeded {
+	if sourceBackup.Status.State != backupv1.BackupStateSucceeded {
 		return nil, "", controller.WaitFor(
 			fmt.Sprintf("Waiting for source Backup %q to succeed", sourceBackup.Name))
 	}
@@ -97,7 +97,7 @@ func resolveBackupBootstrapFrom(
 	}
 	if !available {
 		return nil, "", &controller.DataSourceConfigError{
-			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Reason:  oecorev1.ReasonDataSourceFailed,
 			Message: fmt.Sprintf("source Backup %q data no longer exists in storage", sourceBackup.Name),
 		}
 	}
@@ -111,7 +111,7 @@ func resolveBackupBootstrapFrom(
 			return nil, "", err
 		}
 		return nil, "", &controller.DataSourceConfigError{
-			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Reason:  oecorev1.ReasonDataSourceFailed,
 			Message: fmt.Sprintf("source Backup %q: %v", sourceBackup.Name, err),
 		}
 	}
@@ -134,7 +134,7 @@ func resolveBackupBootstrapFrom(
 // backupSourceInstance returns the name of the Instance backup was taken
 // from: its origin Instance or, for an imported backup, the Instance its
 // storage path names. It is "" when that is unknown.
-func backupSourceInstance(backup *backupv1alpha1.Backup) string {
+func backupSourceInstance(backup *backupv1.Backup) string {
 	if ref := backup.Spec.Origin.InstanceRef; ref != nil {
 		return ref.Name
 	}
@@ -147,7 +147,7 @@ func backupSourceInstance(backup *backupv1alpha1.Backup) string {
 // has no stream of its own) and must have PITR configured.
 func resolvePointInTimeBootstrapFrom(
 	c *controller.Context,
-	ds *backupv1alpha1.DataSource,
+	ds *backupv1.DataSource,
 ) (*mariadbv1alpha1.BootstrapFrom, string, error) {
 	pit := ds.PointInTime
 	if pit == nil {
@@ -155,13 +155,13 @@ func resolvePointInTimeBootstrapFrom(
 	}
 	if pit.Source.InstanceRef == nil || pit.Source.InstanceRef.Name == "" {
 		return nil, "", &controller.DataSourceConfigError{
-			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Reason:  oecorev1.ReasonDataSourceFailed,
 			Message: "dataSource.pointInTime.source.instanceRef is required to seed a new Instance",
 		}
 	}
-	if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate && pit.Date == nil {
+	if pit.RecoveryTarget == backupv1.RecoveryTargetDate && pit.Date == nil {
 		return nil, "", &controller.DataSourceConfigError{
-			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Reason:  oecorev1.ReasonDataSourceFailed,
 			Message: "dataSource.pointInTime.date is required when recoveryTarget is \"Date\"",
 		}
 	}
@@ -184,7 +184,7 @@ func resolvePointInTimeBootstrapFrom(
 				pitrName, sourceInstance, pit.Source.StorageRef.Name))
 		}
 		pitrName = ref.Name
-	} else if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate {
+	} else if pit.RecoveryTarget == backupv1.RecoveryTargetDate {
 		if err := checkRecoverableTime(pitr, pit); err != nil {
 			return nil, "", err
 		}
@@ -202,7 +202,7 @@ func resolvePointInTimeBootstrapFrom(
 	}
 	// A "latest" target leaves TargetRecoveryTime unset so the operator replays
 	// up to the last recoverable time.
-	if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate {
+	if pit.RecoveryTarget == backupv1.RecoveryTargetDate {
 		t := metav1.NewTime(pit.Date.UTC())
 		bootstrap.TargetRecoveryTime = &t
 	}
@@ -211,13 +211,13 @@ func resolvePointInTimeBootstrapFrom(
 
 // checkRecoverableTime rejects a date after the end of the window the source
 // Instance publishes.
-func checkRecoverableTime(pitr *mariadbv1alpha1.PointInTimeRecovery, pit *backupv1alpha1.DataSourcePointInTime) error {
+func checkRecoverableTime(pitr *mariadbv1alpha1.PointInTimeRecovery, pit *backupv1.DataSourcePointInTime) error {
 	latest := pitrWindow(pitr.Status.LastRecoverableTime).LatestRestorableTime
 	if latest == nil || !pit.Date.After(latest.Time) {
 		return nil
 	}
 	return &controller.DataSourceConfigError{
-		Reason: corev1alpha1.ReasonDataSourceFailed,
+		Reason: oecorev1.ReasonDataSourceFailed,
 		Message: fmt.Sprintf("date %s is after the latest restorable time %s of Instance %q; "+
 			"use an earlier date or recoveryTarget \"Latest\"",
 			pit.Date.UTC().Format(time.RFC3339), latest.UTC().Format(time.RFC3339), pit.Source.InstanceRef.Name),
@@ -279,7 +279,7 @@ func copyInstanceSecret(c *controller.Context, sourceInstance string, secretName
 
 	missing := func(reason string) error {
 		return &controller.DataSourceConfigError{
-			Reason: corev1alpha1.ReasonDataSourceFailed,
+			Reason: oecorev1.ReasonDataSourceFailed,
 			Message: fmt.Sprintf("%s; to seed from its backup, create Secret %q with key %q holding the "+
 				"password of the Instance the backup was taken from", reason, dstName, key),
 		}
@@ -361,7 +361,7 @@ func syncDataSourceStatus(c *controller.Context) error {
 			c.SetDataSourceStatus(controller.DataSourceStatus{
 				Done:    true,
 				State:   controller.DataSourceStateFailed,
-				Reason:  corev1alpha1.ReasonDataSourceFailed,
+				Reason:  oecorev1.ReasonDataSourceFailed,
 				Message: "Restoring logical backup failed: " + msg,
 			})
 			return nil
@@ -382,7 +382,7 @@ func bootstrapRestoreFailed(c *controller.Context, mdb *mariadbv1alpha1.MariaDB)
 		return false, "", fmt.Errorf("get MariaDB restore: %w", err)
 	}
 	state := mapRestoreState(restore.Status.Conditions)
-	return state.State == backupv1alpha1.RestoreStateFailed, state.Message, nil
+	return state.State == backupv1.RestoreStateFailed, state.Message, nil
 }
 
 // pointInTimeDataSourceStatus translates a point-in-time recovery into the
@@ -394,7 +394,7 @@ func pointInTimeDataSourceStatus(mdb *mariadbv1alpha1.MariaDB) controller.DataSo
 		return controller.DataSourceStatus{
 			Done:    true,
 			State:   controller.DataSourceStateFailed,
-			Reason:  corev1alpha1.ReasonDataSourceFailed,
+			Reason:  oecorev1.ReasonDataSourceFailed,
 			Message: "Replaying binary logs failed: " + err.Error(),
 		}
 	}
@@ -414,7 +414,7 @@ func dataSourceSucceeded(msg string) controller.DataSourceStatus {
 	return controller.DataSourceStatus{
 		Done:    true,
 		State:   controller.DataSourceStateSucceeded,
-		Reason:  corev1alpha1.ReasonDataSourceSucceeded,
+		Reason:  oecorev1.ReasonDataSourceSucceeded,
 		Message: msg,
 	}
 }
@@ -423,7 +423,7 @@ func dataSourceRestoring(msg string) controller.DataSourceStatus {
 	return controller.DataSourceStatus{
 		Done:    false,
 		State:   controller.DataSourceStateRestoring,
-		Reason:  corev1alpha1.ReasonDataSourceRestoring,
+		Reason:  oecorev1.ReasonDataSourceRestoring,
 		Message: msg,
 	}
 }

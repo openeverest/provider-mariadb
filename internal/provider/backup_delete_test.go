@@ -32,8 +32,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 )
 
 type fakeBackupDataClient struct {
@@ -75,26 +75,26 @@ func withBackupDataClient(t *testing.T, keys ...string) *fakeBackupDataClient {
 	t.Helper()
 	fake := &fakeBackupDataClient{keys: keys, missingKeys: map[string]bool{}}
 	original := newBackupDataClient
-	newBackupDataClient = func(context.Context, client.Client, *backupv1alpha1.BackupStorage) (backupDataClient, error) {
+	newBackupDataClient = func(context.Context, client.Client, *backupv1.BackupStorage) (backupDataClient, error) {
 		return fake, nil
 	}
 	t.Cleanup(func() { newBackupDataClient = original })
 	return fake
 }
 
-func logicalCleanupObjects() (*backupv1alpha1.Backup, *mariadbv1alpha1.Backup) {
+func logicalCleanupObjects() (*backupv1.Backup, *mariadbv1alpha1.Backup) {
 	started := metav1.NewTime(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
 	completed := metav1.NewTime(started.Add(2 * time.Minute))
-	backup := &backupv1alpha1.Backup{
+	backup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
-		Status: backupv1alpha1.BackupStatus{
+		Status: backupv1.BackupStatus{
 			Path:        dbStoragePath,
 			CompletedAt: &completed,
 		},
@@ -147,7 +147,7 @@ func TestCleanupBackupDeletesLogicalObject(t *testing.T) {
 
 func TestCleanupBackupRetainLeavesLogicalObject(t *testing.T) {
 	backup, operator := logicalCleanupObjects()
-	backup.Spec.DeletionPolicy = backupv1alpha1.BackupDeletionPolicyRetain
+	backup.Spec.DeletionPolicy = backupv1.BackupDeletionPolicyRetain
 	client := withBackupDataClient(t, dbStoragePath+"/backup.2026-12-09T12:01:00Z.sql")
 	c := newContextWith(t, backup, operator, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -174,17 +174,17 @@ func TestCleanupBackupRejectsAmbiguousLogicalObjects(t *testing.T) {
 func TestCleanupBackupDeletesPhysicalObject(t *testing.T) {
 	started := metav1.NewTime(time.Date(2026, 12, 9, 12, 1, 0, 0, time.UTC))
 	completed := metav1.NewTime(started.Add(time.Minute))
-	backup := &backupv1alpha1.Backup{
+	backup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "physical-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 			Parameters: &runtime.RawExtension{Raw: []byte(`{"type":"physical"}`)},
 		},
-		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+		Status: backupv1.BackupStatus{Path: dbStoragePath},
 	}
 	operator := &mariadbv1alpha1.PhysicalBackup{
 		ObjectMeta: metav1.ObjectMeta{

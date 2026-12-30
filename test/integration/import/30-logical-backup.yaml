@@ -1,6 +1,6 @@
 # An on-demand logical backup of the source. Retain keeps its file when the
 # Backup is deleted, as when an Instance and its Backups are lost.
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: Backup
 metadata:
   name: source-logical

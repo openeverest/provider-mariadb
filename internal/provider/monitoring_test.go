@@ -37,10 +37,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -48,15 +48,15 @@ import (
 
 // generatedProvider is the Provider CR the chart installs, so tests see the
 // monitoring contract and exporter image of definition/.
-func generatedProvider(t *testing.T) *corev1alpha1.Provider {
+func generatedProvider(t *testing.T) *oecorev1.Provider {
 	t.Helper()
 	raw, err := os.ReadFile(providerSpecPath)
 	require.NoError(t, err)
 	var doc struct {
-		Spec corev1alpha1.ProviderSpec `json:"spec"`
+		Spec oecorev1.ProviderSpec `json:"spec"`
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &doc))
-	return &corev1alpha1.Provider{ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName}, Spec: doc.Spec}
+	return &oecorev1.Provider{ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName}, Spec: doc.Spec}
 }
 
 func monitoringTestScheme(t *testing.T) *runtime.Scheme {
@@ -64,8 +64,8 @@ func monitoringTestScheme(t *testing.T) *runtime.Scheme {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, monitoringv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, monitoringv1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 	return scheme
 }
@@ -75,8 +75,8 @@ func TestGeneratedProviderPublishesNativeLogs(t *testing.T) {
 	provider := generatedProvider(t)
 	logs := provider.Spec.Monitoring.ComponentTypes[common.ComponentTypeMariaDB].Logs
 	require.NotNil(t, logs)
-	assert.Equal(t, corev1alpha1.LogsSourceNative, logs.Source)
-	assert.Equal(t, []corev1alpha1.MonitoringLogType{
+	assert.Equal(t, oecorev1.LogsSourceNative, logs.Source)
+	assert.Equal(t, []oecorev1.MonitoringLogType{
 		{Type: mariadbLogType},
 		{Type: auditLogType, Sensitive: true},
 	}, logs.Types)
@@ -86,7 +86,7 @@ func TestGeneratedProviderPublishesNativeLogs(t *testing.T) {
 // spec.monitoring lists entries; objs are the bindings, classes and live
 // objects that make them resolvable. The REST mapper serves the ServiceMonitor
 // and VMServiceScrape CRDs only when crds is set.
-func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDestination, crds bool, objs ...client.Object) *controller.Context {
+func monitoringContext(t *testing.T, entries []oecorev1.InstanceMonitoringDestination, crds bool, objs ...client.Object) *controller.Context {
 	t.Helper()
 	scheme := monitoringTestScheme(t)
 	mapper := meta.NewDefaultRESTMapper(nil)
@@ -98,14 +98,14 @@ func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDe
 		mapper.Add(vmServiceScrapeGVK, meta.RESTScopeNamespace)
 	}
 
-	in := &corev1alpha1.Instance{
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: "uid"},
-		Spec: corev1alpha1.InstanceSpec{Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{Components: map[string]oecorev1.ComponentSpec{
 			common.ComponentEngine: {Type: common.ComponentTypeMariaDB},
 		}},
 	}
 	if entries != nil {
-		in.Spec.Monitoring = &corev1alpha1.InstanceMonitoringSpec{Destinations: entries}
+		in.Spec.Monitoring = &oecorev1.InstanceMonitoringSpec{Destinations: entries}
 	}
 	cl := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -115,58 +115,58 @@ func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDe
 	return controller.NewContext(context.Background(), cl, in, common.ProviderName)
 }
 
-func entry(name, destination string) corev1alpha1.InstanceMonitoringDestination {
-	return corev1alpha1.InstanceMonitoringDestination{
+func entry(name, destination string) oecorev1.InstanceMonitoringDestination {
+	return oecorev1.InstanceMonitoringDestination{
 		Name:           name,
-		DestinationRef: commonv1alpha1.MonitoringDestinationRef{Name: destination},
+		DestinationRef: commonv1.MonitoringDestinationRef{Name: destination},
 	}
 }
 
 // acceptedBinding is what core materialises for an entry of the Instance
 // "test" once it has resolved destination, class and mode.
-func acceptedBinding(entryName, destination, class string, mode corev1alpha1.MonitoringExecutionMode) *monitoringv1alpha1.MonitoringBinding {
-	return &monitoringv1alpha1.MonitoringBinding{
+func acceptedBinding(entryName, destination, class string, mode oecorev1.MonitoringExecutionMode) *monitoringv1.MonitoringBinding {
+	return &monitoringv1.MonitoringBinding{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       "test-" + entryName,
 			Namespace:  "default",
 			Generation: 1,
 			Labels: map[string]string{
-				monitoringv1alpha1.BindingInstanceLabel: "test",
-				monitoringv1alpha1.BindingEntryLabel:    entryName,
+				monitoringv1.BindingInstanceLabel: "test",
+				monitoringv1.BindingEntryLabel:    entryName,
 			},
 			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: corev1alpha1.GroupVersion.String(),
+				APIVersion: oecorev1.GroupVersion.String(),
 				Kind:       "Instance",
 				Name:       "test",
 				UID:        "uid",
 				Controller: ptr.To(true),
 			}},
 		},
-		Spec: monitoringv1alpha1.MonitoringBindingSpec{
-			InstanceRef:    commonv1alpha1.ObjectRef{Name: "test"},
-			DestinationRef: commonv1alpha1.MonitoringDestinationRef{Name: destination},
-			ClassRef:       &commonv1alpha1.ObjectRef{Name: class},
+		Spec: monitoringv1.MonitoringBindingSpec{
+			InstanceRef:    commonv1.ObjectRef{Name: "test"},
+			DestinationRef: commonv1.MonitoringDestinationRef{Name: destination},
+			ClassRef:       &commonv1.ObjectRef{Name: class},
 			ExecutionMode:  mode,
 		},
-		Status: monitoringv1alpha1.MonitoringBindingStatus{Conditions: []metav1.Condition{{
-			Type: monitoringv1alpha1.MonitoringBindingConditionAccepted, Status: metav1.ConditionTrue,
-			Reason: monitoringv1alpha1.ReasonAccepted, ObservedGeneration: 1,
+		Status: monitoringv1.MonitoringBindingStatus{Conditions: []metav1.Condition{{
+			Type: monitoringv1.MonitoringBindingConditionAccepted, Status: metav1.ConditionTrue,
+			Reason: monitoringv1.ReasonAccepted, ObservedGeneration: 1,
 		}}},
 	}
 }
 
 // metricsClass is an ExtensionManaged class, such as monitoring-prometheus,
 // that scrapes the published endpoints when requiresMetrics is set.
-func metricsClass(name string, requiresMetrics bool) *monitoringv1alpha1.MonitoringClass {
-	var requires monitoringv1alpha1.SourceRequirements
+func metricsClass(name string, requiresMetrics bool) *monitoringv1.MonitoringClass {
+	var requires monitoringv1.SourceRequirements
 	if requiresMetrics {
-		requires.Metrics = &monitoringv1alpha1.MetricsRequirement{}
+		requires.Metrics = &monitoringv1.MetricsRequirement{}
 	}
-	return &monitoringv1alpha1.MonitoringClass{
+	return &monitoringv1.MonitoringClass{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: monitoringv1alpha1.MonitoringClassSpec{
-			AuthModes: []commonv1alpha1.AuthMode{{Name: commonv1alpha1.AuthModeAnonymous}},
-			ExtensionManaged: &monitoringv1alpha1.ExtensionManagedFulfilment{
+		Spec: monitoringv1.MonitoringClassSpec{
+			AuthModes: []commonv1.AuthMode{{Name: commonv1.AuthModeAnonymous}},
+			ExtensionManaged: &monitoringv1.ExtensionManagedFulfilment{
 				Requires: requires,
 			},
 		},
@@ -175,10 +175,10 @@ func metricsClass(name string, requiresMetrics bool) *monitoringv1alpha1.Monitor
 
 // metricsMonitoring binds the Instance "test" to a class that requires
 // metrics: the spec.monitoring to set and the objects core materialises.
-func metricsMonitoring() (*corev1alpha1.InstanceMonitoringSpec, []client.Object) {
-	return &corev1alpha1.InstanceMonitoringSpec{Destinations: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")}},
+func metricsMonitoring() (*oecorev1.InstanceMonitoringSpec, []client.Object) {
+	return &oecorev1.InstanceMonitoringSpec{Destinations: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")}},
 		[]client.Object{
-			acceptedBinding("prom", "prom", "prometheus", corev1alpha1.MonitoringExecutionModeExtensionManaged),
+			acceptedBinding("prom", "prom", "prometheus", oecorev1.MonitoringExecutionModeExtensionManaged),
 			metricsClass("prometheus", true),
 		}
 }
@@ -200,41 +200,41 @@ func liveMetricsMariaDB(metrics bool) *mariadbv1alpha1.MariaDB {
 }
 
 func TestMetricsExporterRequired(t *testing.T) {
-	prom := acceptedBinding("prom", "prom", "prometheus", corev1alpha1.MonitoringExecutionModeExtensionManaged)
+	prom := acceptedBinding("prom", "prom", "prometheus", oecorev1.MonitoringExecutionModeExtensionManaged)
 	tests := []struct {
 		name    string
-		entries []corev1alpha1.InstanceMonitoringDestination
-		policy  corev1alpha1.MonitoringSourcePolicy
+		entries []oecorev1.InstanceMonitoringDestination
+		policy  oecorev1.MonitoringSourcePolicy
 		objs    []client.Object
 		want    bool
 	}{
 		{
 			name:   "the Always policy runs the exporter without a destination",
-			policy: corev1alpha1.MonitoringSourcePolicyAlways,
+			policy: oecorev1.MonitoringSourcePolicyAlways,
 			objs:   []client.Object{liveMetricsMariaDB(false)},
 			want:   true,
 		},
 		{
 			name:    "the Always policy runs the exporter when no bound class requires metrics",
-			entries: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")},
-			policy:  corev1alpha1.MonitoringSourcePolicyAlways,
+			entries: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")},
+			policy:  oecorev1.MonitoringSourcePolicyAlways,
 			objs:    []client.Object{prom, metricsClass("prometheus", false), liveMetricsMariaDB(false)},
 			want:    true,
 		},
 		{
 			name:   "the OnDemand policy runs nothing without a destination",
-			policy: corev1alpha1.MonitoringSourcePolicyOnDemand,
+			policy: oecorev1.MonitoringSourcePolicyOnDemand,
 			objs:   []client.Object{liveMetricsMariaDB(true)},
 		},
 		{
 			name:    "a bound class requiring metrics runs the exporter",
-			entries: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")},
+			entries: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")},
 			objs:    []client.Object{prom, metricsClass("prometheus", true)},
 			want:    true,
 		},
 		{
 			name:    "a bound class without metrics stops a live exporter",
-			entries: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")},
+			entries: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")},
 			objs:    []client.Object{prom, metricsClass("prometheus", false), liveMetricsMariaDB(true)},
 		},
 		{
@@ -243,13 +243,13 @@ func TestMetricsExporterRequired(t *testing.T) {
 		},
 		{
 			name:    "an entry without a binding yet holds the live exporter",
-			entries: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")},
+			entries: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")},
 			objs:    []client.Object{liveMetricsMariaDB(true)},
 			want:    true,
 		},
 		{
 			name:    "an entry without a binding yet starts nothing",
-			entries: []corev1alpha1.InstanceMonitoringDestination{entry("prom", "prom")},
+			entries: []oecorev1.InstanceMonitoringDestination{entry("prom", "prom")},
 			objs:    []client.Object{liveMetricsMariaDB(false)},
 		},
 	}
@@ -259,10 +259,10 @@ func TestMetricsExporterRequired(t *testing.T) {
 			if tt.policy != "" {
 				in := c.Instance()
 				if in.Spec.Monitoring == nil {
-					in.Spec.Monitoring = &corev1alpha1.InstanceMonitoringSpec{}
+					in.Spec.Monitoring = &oecorev1.InstanceMonitoringSpec{}
 				}
-				in.Spec.Monitoring.Sources = &corev1alpha1.InstanceMonitoringSources{
-					Metrics: &corev1alpha1.InstanceMetricsSource{Policy: tt.policy},
+				in.Spec.Monitoring.Sources = &oecorev1.InstanceMonitoringSources{
+					Metrics: &oecorev1.InstanceMetricsSource{Policy: tt.policy},
 				}
 			}
 			got, err := metricsExporterRequired(c)
@@ -301,7 +301,7 @@ func TestMonitoringSources(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, s.Metrics, 3)
 		for i, ep := range s.Metrics {
-			assert.Equal(t, corev1alpha1.MetricsEndpoint{
+			assert.Equal(t, oecorev1.MetricsEndpoint{
 				Component: common.ComponentEngine,
 				Kind:      "mariadb",
 				PodSelector: map[string]string{
@@ -318,7 +318,7 @@ func TestMonitoringSources(t *testing.T) {
 			}, ep)
 		}
 		require.Len(t, s.Logs, 1)
-		assert.Equal(t, corev1alpha1.LogStream{
+		assert.Equal(t, oecorev1.LogStream{
 			Component: common.ComponentEngine,
 			Kind:      "mariadb",
 			PodSelector: map[string]string{
@@ -328,7 +328,7 @@ func TestMonitoringSources(t *testing.T) {
 			},
 			Container:      "mariadb",
 			Types:          []string{"mariadb/server"},
-			Format:         corev1alpha1.LogFormatText,
+			Format:         oecorev1.LogFormatText,
 			MultilineStart: `^\d{4}-\d{2}-\d{2}[ T]`,
 		}, s.Logs[0])
 	})
@@ -423,7 +423,7 @@ func exists(t *testing.T, c *controller.Context, gvk schema.GroupVersionKind) bo
 }
 
 func TestSyncMetricsCleanup(t *testing.T) {
-	instance := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "test", UID: "uid"}}
+	instance := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "test", UID: "uid"}}
 
 	t.Run("once metrics are off the exporter and scrape objects are deleted", func(t *testing.T) {
 		mdb := liveMetricsMariaDB(false)

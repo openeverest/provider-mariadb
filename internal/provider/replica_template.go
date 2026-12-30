@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -42,7 +42,7 @@ func replicaTemplateName(instance string) string {
 // replicaTemplateStorage returns the backup storage used to stage replica
 // clones: the first storage of an enabled spec.backup, or nil when the Instance
 // has none, in which case the replication topology cannot scale out.
-func replicaTemplateStorage(in *corev1alpha1.Instance) *corev1alpha1.InstanceBackupStorage {
+func replicaTemplateStorage(in *oecorev1.Instance) *oecorev1.InstanceBackupStorage {
 	b := in.Spec.Backup
 	if b == nil || !b.Enabled || len(b.Storages) == 0 {
 		return nil

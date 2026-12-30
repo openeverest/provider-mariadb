@@ -29,7 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -45,13 +45,13 @@ func newProxyContext(t *testing.T, topology, instanceParams, proxyParams string,
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: "uid"},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB},
 			},
 		},
@@ -60,10 +60,10 @@ func newProxyContext(t *testing.T, topology, instanceParams, proxyParams string,
 		instance.Spec.Parameters = &runtime.RawExtension{Raw: []byte(instanceParams)}
 	}
 	if topology != "" {
-		instance.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		instance.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 	if proxyParams != "" {
-		instance.Spec.Components[common.ComponentProxy] = corev1alpha1.ComponentSpec{
+		instance.Spec.Components[common.ComponentProxy] = oecorev1.ComponentSpec{
 			Type:       "maxscale",
 			Image:      testMaxScaleImage,
 			Parameters: &runtime.RawExtension{Raw: []byte(proxyParams)},
@@ -133,7 +133,7 @@ func TestDesiredMaxScale_FollowsProxyAndEngine(t *testing.T) {
 	c := newProxyContext(t, "replication", `{"tls":{"mode":"requireTLS"}}`, `{"enabled":true}`)
 	proxy := c.Instance().Spec.Components[common.ComponentProxy]
 	proxy.Replicas = ptr.To(int32(3))
-	proxy.Service = &corev1alpha1.Service{Type: corev1.ServiceTypeLoadBalancer}
+	proxy.Service = &oecorev1.Service{Type: corev1.ServiceTypeLoadBalancer}
 	c.Instance().Spec.Components[common.ComponentProxy] = proxy
 
 	mxs, err := desiredMaxScale(c)

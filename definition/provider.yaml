@@ -7,6 +7,9 @@
 
 name: mariadb
 
+# Topology of an Instance that names none. normalizeTopology falls back to the same.
+defaultTopology: standalone
+
 # Instance-wide parameters (Instance.spec.parameters), a Go type in
 # definition/types.go.
 parametersSchema: Parameters

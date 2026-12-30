@@ -38,9 +38,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
@@ -78,18 +78,18 @@ func scheduledBackupName(instance, schedule string) string {
 // deriveMaxRetention maps a schedule's retention onto the operator's age-based
 // maxRetention. Time retention maps directly; count retention is approximated
 // from the cron cadence. A nil retention keeps all backups.
-func deriveMaxRetention(cronExpr string, retention *corev1alpha1.BackupScheduleRetention) (metav1.Duration, error) {
+func deriveMaxRetention(cronExpr string, retention *oecorev1.BackupScheduleRetention) (metav1.Duration, error) {
 	if retention == nil {
 		return metav1.Duration{Duration: keepAllRetention}, nil
 	}
 	switch retention.Type {
-	case corev1alpha1.BackupScheduleRetentionTypeTime:
+	case oecorev1.BackupScheduleRetentionTypeTime:
 		d, err := parseRetentionDuration(retention.Duration)
 		if err != nil {
 			return metav1.Duration{}, err
 		}
 		return metav1.Duration{Duration: d}, nil
-	case corev1alpha1.BackupScheduleRetentionTypeCount, "":
+	case oecorev1.BackupScheduleRetentionTypeCount, "":
 		return countRetention(cronExpr, ptr.Deref(retention.Count, 0))
 	default:
 		return metav1.Duration{}, fmt.Errorf("unsupported retention type %q", retention.Type)
@@ -250,7 +250,7 @@ func reconcileScheduledBackup(
 	mdb *mariadbv1alpha1.MariaDB,
 	storageName string,
 	s3 *mariadbv1alpha1.S3,
-	schedule *corev1alpha1.InstanceBackupSchedule,
+	schedule *oecorev1.InstanceBackupSchedule,
 	name string,
 	params mariadbbackup.MariadbBackupParameters,
 ) error {
@@ -334,7 +334,7 @@ func pruneScheduledBackups(c *controller.Context, desired map[string]bool) error
 // Mirror implements controller.BackupMirror. It surfaces each scheduled backup
 // run (a Job produced by an operator Backup CronJob) as a first-class Backup CR
 // named after the Job. Jobs that are not scheduled backup runs are skipped.
-func (p *MariaDBProvider) Mirror(_ context.Context, _ client.Client, obj client.Object) (*backupv1alpha1.Backup, error) {
+func (p *MariaDBProvider) Mirror(_ context.Context, _ client.Client, obj client.Object) (*backupv1.Backup, error) {
 	job, ok := obj.(*batchv1.Job)
 	if !ok {
 		return nil, nil
@@ -347,13 +347,13 @@ func (p *MariaDBProvider) Mirror(_ context.Context, _ client.Client, obj client.
 	if scheduleName == "" || className == "" || storageName == "" || instanceName == "" {
 		return nil, nil
 	}
-	spec := backupv1alpha1.BackupSpec{
-		Origin: backupv1alpha1.BackupOrigin{
-			Type:        backupv1alpha1.BackupOriginTypeInstance,
-			InstanceRef: &commonv1alpha1.ObjectRef{Name: instanceName},
+	spec := backupv1.BackupSpec{
+		Origin: backupv1.BackupOrigin{
+			Type:        backupv1.BackupOriginTypeInstance,
+			InstanceRef: &commonv1.ObjectRef{Name: instanceName},
 		},
-		ClassRef:     commonv1alpha1.ObjectRef{Name: className},
-		StorageRef:   commonv1alpha1.ObjectRef{Name: storageName},
+		ClassRef:     commonv1.ObjectRef{Name: className},
+		StorageRef:   commonv1.ObjectRef{Name: storageName},
 		ScheduleName: scheduleName,
 	}
 	// Carry the run's strategy so restore/seeding can tell logical from
@@ -365,7 +365,7 @@ func (p *MariaDBProvider) Mirror(_ context.Context, _ client.Client, obj client.
 		}
 		spec.Parameters = &runtime.RawExtension{Raw: raw}
 	}
-	return &backupv1alpha1.Backup{
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      job.Name,
 			Namespace: job.Namespace,
@@ -382,7 +382,7 @@ func (p *MariaDBProvider) OperatorBackupType() client.Object {
 // syncScheduledRun reports the status of a mirrored scheduled backup from its
 // underlying Job, which shares the Backup CR's name. It never creates operator
 // resources: the run already happened, driven by the operator's CronJob.
-func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (controller.BackupExecutionStatus, error) {
+func syncScheduledRun(c *controller.Context, backup *backupv1.Backup) (controller.BackupExecutionStatus, error) {
 	job := &batchv1.Job{}
 	if err := c.Get(job, backup.Name); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -391,12 +391,12 @@ func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (con
 		return controller.BackupExecutionStatus{}, fmt.Errorf("get scheduled backup Job: %w", err)
 	}
 	exec := mapJobState(job)
-	exec.OperatorBackupRef = &commonv1alpha1.TypedObjectRef{
+	exec.OperatorBackupRef = &commonv1.TypedObjectRef{
 		Group: batchv1.SchemeGroupVersion.Group,
 		Kind:  "Job",
 		Name:  job.Name,
 	}
-	if exec.State == backupv1alpha1.BackupStateSucceeded && backup.Status.Path != "" {
+	if exec.State == backupv1.BackupStateSucceeded && backup.Status.Path != "" {
 		if err := recordScheduledBackupObject(c, backup, job); err != nil {
 			return controller.BackupExecutionStatus{}, err
 		}
@@ -407,27 +407,27 @@ func syncScheduledRun(c *controller.Context, backup *backupv1alpha1.Backup) (con
 // scheduledRunWithoutJob reports a scheduled backup whose Job is gone. The
 // CronJob keeps only the last few Jobs, while the backup stays usable until its
 // retention ends, so a finished backup keeps its result.
-func scheduledRunWithoutJob(backup *backupv1alpha1.Backup) controller.BackupExecutionStatus {
+func scheduledRunWithoutJob(backup *backupv1.Backup) controller.BackupExecutionStatus {
 	exec := controller.BackupExecutionStatus{
 		State:             backup.Status.State,
 		Message:           backup.Status.Message,
 		OperatorBackupRef: backup.Status.OperatorBackupRef,
 	}
 	switch {
-	case exec.State == backupv1alpha1.BackupStateSucceeded, exec.State == backupv1alpha1.BackupStateFailed:
+	case exec.State == backupv1.BackupStateSucceeded, exec.State == backupv1.BackupStateFailed:
 	case backup.Annotations[backupObjectKeyAnnotation] != "":
 		// The object is recorded only after the run succeeded. Earlier releases
 		// moved such backups back to Pending.
-		exec.State, exec.Message = backupv1alpha1.BackupStateSucceeded, ""
+		exec.State, exec.Message = backupv1.BackupStateSucceeded, ""
 	default:
-		exec.State, exec.Message = backupv1alpha1.BackupStatePending, "Waiting for scheduled backup Job"
+		exec.State, exec.Message = backupv1.BackupStatePending, "Waiting for scheduled backup Job"
 	}
 	return exec
 }
 
 func recordScheduledBackupObject(
 	c *controller.Context,
-	backup *backupv1alpha1.Backup,
+	backup *backupv1.Backup,
 	job *batchv1.Job,
 ) error {
 	if backup.Annotations[backupObjectKeyAnnotation] != "" {
@@ -476,7 +476,7 @@ func recordScheduledBackupObject(
 	if err := c.Client().Patch(c.Context(), updated, client.MergeFrom(backup)); err != nil {
 		return fmt.Errorf("record scheduled backup object %q: %w", keys[0], err)
 	}
-	latest := &backupv1alpha1.Backup{}
+	latest := &backupv1.Backup{}
 	if err := c.Get(latest, backup.Name); err != nil {
 		return fmt.Errorf("refresh scheduled Backup %q after object annotation: %w", backup.Name, err)
 	}
@@ -541,7 +541,7 @@ func pruneMirroredScheduledBackups(c *controller.Context, now time.Time) error {
 		}
 	}
 
-	backups := &backupv1alpha1.BackupList{}
+	backups := &backupv1.BackupList{}
 	if err := c.List(backups, client.InNamespace(c.Namespace())); err != nil {
 		return fmt.Errorf("list mirrored Backups: %w", err)
 	}
@@ -583,15 +583,15 @@ func mapJobState(job *batchv1.Job) controller.BackupExecutionStatus {
 		case batchv1.JobComplete:
 			completedAt := cond.LastTransitionTime
 			return controller.BackupExecutionStatus{
-				State:       backupv1alpha1.BackupStateSucceeded,
+				State:       backupv1.BackupStateSucceeded,
 				CompletedAt: &completedAt,
 			}
 		case batchv1.JobFailed:
 			return controller.BackupExecutionStatus{
-				State:   backupv1alpha1.BackupStateFailed,
+				State:   backupv1.BackupStateFailed,
 				Message: cond.Message,
 			}
 		}
 	}
-	return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStateRunning}
+	return controller.BackupExecutionStatus{State: backupv1.BackupStateRunning}
 }
