@@ -216,7 +216,7 @@ spec:
               done
               test "$uid" != "$old_uid"
               test "$ready" = "True"
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               version=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -Nse "SELECT VERSION();")
@@ -230,9 +230,9 @@ spec:
         - script:
             content: |
               set -eu
-              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              root=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
-              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+              user=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials \
                 -o jsonpath='{.data.password}' | base64 -d)
               kubectl -n "$NAMESPACE" create secret generic credential-snapshot \
                 --from-literal=root="$root" --from-literal=user="$user"
@@ -271,14 +271,14 @@ spec:
         - wait:
             apiVersion: v1
             kind: Secret
-            name: everest-secrets-test-instance
+            name: test-instance-credentials
             timeout: 2m
             for:
               deletion: {}
         - wait:
             apiVersion: v1
             kind: Secret
-            name: everest-secrets-test-instance-root
+            name: test-instance-credentials-root
             timeout: 2m
             for:
               deletion: {}
@@ -296,7 +296,7 @@ spec:
         - script:
             content: |
               set -eu
-              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              root=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               found=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
                 env MYSQL_PWD="$root" mariadb -uroot -Nse \
@@ -307,7 +307,7 @@ spec:
                 -o jsonpath='{.data.root}' | base64 -d)
               old_user=$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
                 -o jsonpath='{.data.user}' | base64 -d)
-              new_user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+              new_user=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials \
                 -o jsonpath='{.data.password}' | base64 -d)
               test "$root" != "$old_root"
               test "$new_user" != "$old_user"
@@ -321,9 +321,9 @@ spec:
         - script:
             content: |
               set -eu
-              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              root=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
-              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+              user=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials \
                 -o jsonpath='{.data.password}' | base64 -d)
               kubectl -n "$NAMESPACE" create secret generic credential-snapshot \
                 --from-literal=root="$root" --from-literal=user="$user" \
@@ -355,10 +355,10 @@ spec:
             content: |
               set -eu
               kubectl -n "$NAMESPACE" get persistentvolumeclaim storage-test-instance-0
-              kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root
-              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              kubectl -n "$NAMESPACE" get secret test-instance-credentials-root
+              root=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
-              user=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance \
+              user=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials \
                 -o jsonpath='{.data.password}' | base64 -d)
               test "$root" = "$(kubectl -n "$NAMESPACE" get secret credential-snapshot \
                 -o jsonpath='{.data.root}' | base64 -d)"
@@ -371,7 +371,7 @@ spec:
         - script:
             content: |
               set -eu
-              root=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-instance-root \
+              root=$(kubectl -n "$NAMESPACE" get secret test-instance-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               found=$(kubectl -n "$NAMESPACE" exec test-instance-0 -c mariadb -- \
                 env MYSQL_PWD="$root" mariadb -uroot -Nse \
@@ -441,4 +441,4 @@ spec:
             content: |
               set -eu
               kubectl -n "$NAMESPACE" get secret mariadb-user-credentials
-              ! kubectl -n "$NAMESPACE" get secret everest-secrets-user-secret-instance
+              ! kubectl -n "$NAMESPACE" get secret user-secret-instance-credentials

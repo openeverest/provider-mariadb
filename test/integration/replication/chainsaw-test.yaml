@@ -159,7 +159,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-replication-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               primary=$(kubectl -n "$NAMESPACE" get mariadb test-replication -o jsonpath='{.status.currentPrimary}')
               kubectl -n "$NAMESPACE" exec "$primary" -c mariadb -- env MYSQL_PWD="$rootpw" mariadb -u root -e \
@@ -209,7 +209,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-replication-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               primary=$(kubectl -n "$NAMESPACE" get mariadb test-replication -o jsonpath='{.status.currentPrimary}')
               kubectl -n "$NAMESPACE" exec "$primary" -c mariadb -- env MYSQL_PWD="$rootpw" mariadb -u root -e \
@@ -240,7 +240,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-replication-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               sql() {
                 kubectl -n "$NAMESPACE" exec "$1" -c mariadb -- env MYSQL_PWD="$rootpw" mariadb -u root -Nse "$2"
@@ -290,7 +290,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-replication-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               replica=$(kubectl -n "$NAMESPACE" get configmap broken-replica -o jsonpath='{.data.pod}')
               for attempt in $(seq 1 18); do
@@ -342,7 +342,7 @@ spec:
                 -o jsonpath='{.status.currentPrimary}')
               kubectl -n "$NAMESPACE" create configmap replication-failover \
                 --from-literal=old-primary="$old"
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-replication-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-replication-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               kubectl -n "$NAMESPACE" exec "$old" -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \

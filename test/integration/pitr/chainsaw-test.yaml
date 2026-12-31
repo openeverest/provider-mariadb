@@ -121,7 +121,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-pitr-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret pitr-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               ok=0
               for attempt in $(seq 1 40); do
@@ -160,7 +160,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-pitr-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret pitr-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               primary=$(kubectl -n "$NAMESPACE" get pod -l 'k8s.mariadb.com/role=primary' \
                 -o jsonpath='{.items[0].metadata.name}')
@@ -234,7 +234,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-pitr-restored-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret pitr-restored-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               for pod in pitr-restored-0 pitr-restored-1 pitr-restored-2; do
                 ok=0
@@ -314,7 +314,7 @@ spec:
               test "$new_uid" != "$old_uid"
               test "$new_prefix" != "$old_prefix"
               printf '%s' "$new_prefix" | grep -q "$new_uid"
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-pitr-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret pitr-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               primary=$(kubectl -n "$NAMESPACE" get pod -l 'k8s.mariadb.com/role=primary' \
                 -o jsonpath='{.items[0].metadata.name}')

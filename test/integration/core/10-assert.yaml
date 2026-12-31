@@ -31,10 +31,10 @@ spec:
   # Replication connections stay stopped when the server starts.
   (contains(myCnf, 'skip-slave-start')): true
   rootPasswordSecretKeyRef:
-    name: everest-secrets-test-instance-root
+    name: test-instance-credentials-root
     key: root-password
     generate: true
   passwordSecretKeyRef:
-    name: everest-secrets-test-instance
+    name: test-instance-credentials
     key: password
     generate: true

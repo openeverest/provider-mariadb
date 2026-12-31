@@ -266,7 +266,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret physical-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \
@@ -284,7 +284,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-physical-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret physical-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               value=$(kubectl -n "$NAMESPACE" exec physical-source-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -Nse \

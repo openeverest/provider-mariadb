@@ -3,12 +3,12 @@
 # name as its first argument; NAMESPACE is set by chainsaw.
 
 root_password() {
-  kubectl -n "$NAMESPACE" get secret "everest-secrets-$1-root" \
+  kubectl -n "$NAMESPACE" get secret "$1-credentials-root" \
     -o jsonpath='{.data.root-password}' | base64 -d
 }
 
 user_password() {
-  kubectl -n "$NAMESPACE" get secret "everest-secrets-$1" \
+  kubectl -n "$NAMESPACE" get secret "$1-credentials" \
     -o jsonpath='{.data.password}' | base64 -d
 }
 
@@ -79,13 +79,13 @@ assert_retained() {
   for pvc in "$@"; do
     kubectl -n "$NAMESPACE" get pvc "$pvc" || return 1
   done
-  kubectl -n "$NAMESPACE" get secret "everest-secrets-$name" "everest-secrets-$name-root"
+  kubectl -n "$NAMESPACE" get secret "$name-credentials" "$name-credentials-root"
 }
 
 assert_deleted() {
   for attempt in $(seq 1 36); do
     left=$(pvcs "$1")
-    left="$left$(kubectl -n "$NAMESPACE" get secret "everest-secrets-$1" "everest-secrets-$1-root" \
+    left="$left$(kubectl -n "$NAMESPACE" get secret "$1-credentials" "$1-credentials-root" \
       --ignore-not-found -o name)"
     [ -z "$left" ] && return 0
     sleep 5

@@ -141,6 +141,12 @@ and cannot be upgraded to from an earlier pre-release, so neither can the
 provider from `0.4.x`. To move data, load a
 `mariadb-dump` of the old instance into one on the new installation. The policy below applies from `0.5.0` on.
 
+`0.5.0` also renames the Secrets that hold the application and root passwords, from
+`everest-secrets-<instance>` and `everest-secrets-<instance>-root` to
+`<instance>-credentials` and `<instance>-credentials-root`. It does not read the old
+names. To start an `Instance` on volumes `0.4.x` retained, first copy both Secrets to
+the new names. Applications should read the connection Secret, not these.
+
 Once a provider chart is released, the next release must upgrade in place from it
 without recreating `Instance` objects, MariaDB workloads, connection Secrets,
 backups or PITR streams. The compatibility suite installs the previous
@@ -794,8 +800,8 @@ in to avoid ambiguity.
 Physical backups, and the users of logical ones, bring the old Instance's
 accounts with them. Since the old credentials Secrets are gone too, create the
 new Instance's Secrets holding the old passwords before creating it:
-`everest-secrets-<new-instance>` (key `password`) and
-`everest-secrets-<new-instance>-root` (key `root-password`). The Instance
+`<new-instance>-credentials` (key `password`) and
+`<new-instance>-credentials-root` (key `root-password`). The Instance
 reports which Secret is missing otherwise.
 
 An imported Backup cannot be restored in place with a `Restore`; seed a new

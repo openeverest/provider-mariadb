@@ -27,7 +27,7 @@ spec:
     # was promoted and left writable (#37).
     - script:
         content: |
-          pass=$(kubectl -n $NAMESPACE get secret everest-secrets-test-maxscale-root -o jsonpath='{.data.root-password}' | base64 -d)
+          pass=$(kubectl -n $NAMESPACE get secret test-maxscale-credentials-root -o jsonpath='{.data.root-password}' | base64 -d)
           for i in 0 1 2; do
             echo "=== test-maxscale-$i"
             kubectl -n $NAMESPACE exec test-maxscale-$i -c mariadb -- env MYSQL_PWD="$pass" \

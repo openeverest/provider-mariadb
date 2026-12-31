@@ -77,6 +77,11 @@ func TestEnsureUserCredentialsGeneratesRootWhenNotSupplied(t *testing.T) {
 	assert.True(t, controller.IsNotFound(h.Get(&corev1.Secret{}, rootSecretName(h.Name()))))
 }
 
+func TestCredentialSecretNamesDoNotCollide(t *testing.T) {
+	// Instances "db" and "db-root" can share a namespace.
+	assert.NotEqual(t, rootSecretName("db"), userSecretName("db-root"))
+}
+
 func TestValidateUserSecretReference(t *testing.T) {
 	credentialSecret := func(data map[string][]byte) *corev1.Secret {
 		return &corev1.Secret{

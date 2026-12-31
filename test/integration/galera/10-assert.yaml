@@ -31,10 +31,10 @@ spec:
   username: everest
   database: everest
   rootPasswordSecretKeyRef:
-    name: everest-secrets-test-galera-root
+    name: test-galera-credentials-root
     key: root-password
     generate: true
   passwordSecretKeyRef:
-    name: everest-secrets-test-galera
+    name: test-galera-credentials
     key: password
     generate: true

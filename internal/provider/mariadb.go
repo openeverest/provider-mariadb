@@ -62,18 +62,19 @@ const (
 var errTLSCABundleNotReady = errors.New("TLS CA bundle is not ready")
 
 // userSecretName returns the name of the Secret holding the initial user's password
-// for the given instance. Follows the OpenEverest convention used across providers and
-// is the Secret surfaced through the connection details.
+// for the given instance, following the convention of the OpenEverest providers.
 func userSecretName(instanceName string) string {
-	return "everest-secrets-" + instanceName
+	return instanceName + "-credentials"
 }
 
 // rootSecretName returns the name of the Secret holding the root password for the given
 // instance. The root password lives in a dedicated Secret because the operator generates
 // each password Secret only when the whole Secret is absent, so root and user passwords
-// cannot share a single Secret.
+// cannot share a single Secret. The -root suffix comes last so that the name never
+// equals another instance's userSecretName: <instance>-root-credentials would be the user
+// Secret of an instance named <instance>-root.
 func rootSecretName(instanceName string) string {
-	return "everest-secrets-" + instanceName + "-root"
+	return userSecretName(instanceName) + "-root"
 }
 
 // SyncMariaDB server-side applies the MariaDB CR built from the Instance spec.

@@ -109,7 +109,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret import-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               ok=0
               for attempt in $(seq 1 40); do
@@ -154,7 +154,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret import-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               primary=$(kubectl -n "$NAMESPACE" get pod -l 'app.kubernetes.io/instance=import-source,k8s.mariadb.com/role=primary' \
                 -o jsonpath='{.items[0].metadata.name}')
@@ -202,13 +202,13 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-source-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret import-source-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
-              userpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-source \
+              userpw=$(kubectl -n "$NAMESPACE" get secret import-source-credentials \
                 -o jsonpath='{.data.password}' | base64 -d)
-              kubectl -n "$NAMESPACE" create secret generic everest-secrets-import-logical-root \
+              kubectl -n "$NAMESPACE" create secret generic import-logical-credentials-root \
                 --from-literal=root-password="$rootpw"
-              kubectl -n "$NAMESPACE" create secret generic everest-secrets-import-logical \
+              kubectl -n "$NAMESPACE" create secret generic import-logical-credentials \
                 --from-literal=password="$userpw"
 
     # Lose the source: the Instance, its Backups and its credentials. The files
@@ -232,14 +232,14 @@ spec:
         - wait:
             apiVersion: v1
             kind: Secret
-            name: everest-secrets-import-source
+            name: import-source-credentials
             timeout: 2m
             for:
               deletion: {}
         - wait:
             apiVersion: v1
             kind: Secret
-            name: everest-secrets-import-source-root
+            name: import-source-credentials-root
             timeout: 2m
             for:
               deletion: {}
@@ -309,7 +309,7 @@ spec:
             content: |
               set -eu
               for inst in import-logical import-physical; do
-                rootpw=$(kubectl -n "$NAMESPACE" get secret "everest-secrets-${inst}-root" \
+                rootpw=$(kubectl -n "$NAMESPACE" get secret "${inst}-credentials-root" \
                   -o jsonpath='{.data.root-password}' | base64 -d)
                 ok=0
                 for attempt in $(seq 1 12); do
@@ -377,7 +377,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-import-pitr-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret import-pitr-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               for pod in import-pitr-0 import-pitr-1; do
                 ok=0
