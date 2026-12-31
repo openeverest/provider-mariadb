@@ -9,9 +9,9 @@ require (
 	github.com/cert-manager/cert-manager v1.20.3
 	github.com/hashicorp/go-version v1.9.0
 	github.com/mariadb-operator/mariadb-operator/v26 v26.10.2
-	github.com/openeverest/openeverest/api/v2 v2.0.0-rc.1
-	github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0-rc.1
-	github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0-rc.1
+	github.com/openeverest/openeverest/api/v2 v2.0.0
+	github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0
+	github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0
 	github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring v0.91.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/stretchr/testify v1.12.1
@@ -119,7 +119,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
-	github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0-rc.1 // indirect
+	github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0 // indirect
 	github.com/pandatix/go-abnf v0.6.0 // indirect
 	github.com/philhofer/fwd v1.2.0 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect

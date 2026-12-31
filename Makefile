@@ -30,7 +30,7 @@ _IMG_TAG  = $(lastword $(subst :, ,$(IMG)))
 K3D_CLUSTER_NAME ?= provider-mariadb-test
 
 # Released provider chart to use as the source for the upgrade suite.
-PREVIOUS_PROVIDER_VERSION ?= 0.5.0
+PREVIOUS_PROVIDER_VERSION ?= 1.0.0
 
 # controller-gen version
 CONTROLLER_TOOLS_VERSION ?= v0.18.0
