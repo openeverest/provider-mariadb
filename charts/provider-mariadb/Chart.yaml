@@ -2,8 +2,8 @@ apiVersion: v2
 name: provider-mariadb
 description: A Helm chart for deploying the OpenEverest MariaDB provider (backed by mariadb-operator)
 type: application
-version: 0.5.0
-appVersion: "0.5.0"
+version: 1.0.0
+appVersion: "1.0.0"
 keywords:
   - openeverest
   - mariadb
@@ -25,4 +25,4 @@ dependencies:
     version: "26.10.2"
     repository: https://mariadb-operator.github.io/mariadb-operator
 annotations:
-  openeverest.io/contract-version: "2.0.0-rc.1"
+  openeverest.io/contract-version: "2.0.0"

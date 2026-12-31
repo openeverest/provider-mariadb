@@ -40,6 +40,7 @@ manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-mariadb | OpenEverest | mariadb-operator | Kubernetes |
 |---|---|---|---|
+| `1.0.x` | `2.0.0` | `26.10.x` | `1.35+` |
 | `0.5.x` | `2.0.0-rc.1` | `26.10.x` | `1.35+` |
 | `0.4.x` | `2.0.0-alpha.2` | `26.10.x` | `1.35+` |
 | `0.3.x` | `2.0.0-alpha.1` | `26.10.x` | `1.30` – `1.34` |
@@ -91,7 +92,7 @@ The provider chart is published as an OCI artifact:
 ```bash
 helm install provider-mariadb \
   oci://ghcr.io/openeverest/charts/provider-mariadb \
-  --version 0.5.0 \
+  --version 1.0.0 \
   --namespace openeverest-system
 ```
 
@@ -130,7 +131,7 @@ helm install provider-mariadb \
 Upgrade and uninstall:
 
 ```bash
-helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 0.5.0
+helm upgrade provider-mariadb oci://ghcr.io/openeverest/charts/provider-mariadb --version 1.0.0
 helm uninstall provider-mariadb --namespace openeverest-system
 ```
 
@@ -139,7 +140,10 @@ helm uninstall provider-mariadb --namespace openeverest-system
 `0.5.0` is a fresh install: OpenEverest `2.0.0-rc.1` serves its API groups as `v1`
 and cannot be upgraded to from an earlier pre-release, so neither can the
 provider from `0.4.x`. To move data, load a
-`mariadb-dump` of the old instance into one on the new installation. The policy below applies from `0.5.0` on.
+`mariadb-dump` of the old instance into one on the new installation. The policy below applies from `1.0.0` on.
+
+`1.0.0` is a fresh install too: OpenEverest `2.0.0` cannot be upgraded to from a
+pre-release. Its API and Secret names are those of `0.5.0`.
 
 `0.5.0` also renames the Secrets that hold the application and root passwords, from
 `everest-secrets-<instance>` and `everest-secrets-<instance>-root` to
@@ -161,7 +165,7 @@ Instances, then upgrades to the PR chart and verifies:
 
 The supported upgrade source is the immediately previous released provider
 version; arbitrary release skipping is not guaranteed. The suite is off in CI until
-`0.5.0` is published, as no earlier release runs on OpenEverest `2.0.0-rc.1`. The `Instance` shape, topology and component parameters, BackupClass
+`1.0.0` is published, as no earlier release runs on OpenEverest `2.0.0`. The `Instance` shape, topology and component parameters, BackupClass
 parameters and connection Secret keys must not change incompatibly within a
 supported upgrade path. A breaking change needs an admission-time migration
 message or a provider-side conversion, a release note, and an updated upgrade
@@ -910,8 +914,8 @@ tilt up -f dev/Tiltfile
 ```
 
 Tilt installs the OpenEverest core release `go.mod` requires
-(`OPENEVEREST_VERSION`, `2.0.0-rc.1`). Keep it an exact version that moves
-with `go.mod`: left empty, Helm installs v1. While `go.mod`
+(`OPENEVEREST_VERSION`, `2.0.0`). Keep it an exact version that moves
+with `go.mod`. While `go.mod`
 requires a commit of core `main` whose contract has changed since the last
 release, no released core serves the chart's stamp: run the core from that
 commit (`make openeverest-ref` prints it) with `INSTALL_OPENEVEREST=false`.
