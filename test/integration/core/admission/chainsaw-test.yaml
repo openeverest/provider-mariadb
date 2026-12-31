@@ -143,11 +143,11 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: test-mariadb-admission
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-mariadb-admission
             timeout: 2m

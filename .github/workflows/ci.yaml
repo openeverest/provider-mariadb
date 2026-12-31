@@ -217,11 +217,14 @@ jobs:
 
   test-integration-upgrade:
     name: Integration / upgrade
+    # Upgrades start from 0.5.0: no earlier release runs on OpenEverest
+    # 2.0.0-rc.1. Drop this once 0.5.0 is published.
+    if: false
     needs: [lint, build, verify]
     uses: ./.github/workflows/integration-test.yaml
     with:
       openeverest_ref: ${{ github.event_name == 'schedule' && 'main' || inputs.openeverest_ref || '' }}
       make_target: test-integration-upgrade
-      provider_version: "0.3.1"
+      provider_version: "0.5.0"
       suite: upgrade
     secrets: inherit

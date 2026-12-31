@@ -30,12 +30,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/backupstorageclasses"
-	"github.com/openeverest/openeverest/v2/backupstorageclasses/s3"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/backupstorageclasses/v2"
+	"github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -45,15 +45,15 @@ func newBackupTestScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 	require.NoError(t, batchv1.AddToScheme(scheme))
 	return scheme
 }
 
-func testInstance() *corev1alpha1.Instance {
-	return &corev1alpha1.Instance{
+func testInstance() *oecorev1.Instance {
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
 	}
 }
@@ -64,24 +64,24 @@ const dbStoragePath = "team/backups/ns/db/s3"
 
 // s3BackupStorage is an accepted s3 BackupStorage under the "team" prefix of
 // the "backups" bucket.
-func s3BackupStorage(name string, endpoint string) *backupv1alpha1.BackupStorage {
-	return &backupv1alpha1.BackupStorage{
+func s3BackupStorage(name string, endpoint string) *backupv1.BackupStorage {
+	return &backupv1.BackupStorage{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns", Generation: 1},
-		Spec: backupv1alpha1.BackupStorageSpec{
-			BackupStorageClassRef: commonv1alpha1.ObjectRef{Name: s3.ClassName},
-			Location:              backupv1alpha1.BackupStorageLocation{ObjectStore: &backupv1alpha1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"}},
+		Spec: backupv1.BackupStorageSpec{
+			BackupStorageClassRef: commonv1.ObjectRef{Name: s3.ClassName},
+			Location:              backupv1.BackupStorageLocation{ObjectStore: &backupv1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"}},
 			Parameters: &runtime.RawExtension{
 				Raw: []byte(`{"region":"us-east-1","endpointURL":"` + endpoint + `"}`),
 			},
-			Authentication: commonv1alpha1.Authentication{
+			Authentication: commonv1.Authentication{
 				Mode:                 s3.AuthModeAccessKey,
-				CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: "creds"},
+				CredentialsSecretRef: &commonv1.SecretRef{Name: "creds"},
 			},
 		},
-		Status: backupv1alpha1.BackupStorageStatus{Conditions: []metav1.Condition{{
-			Type:               backupv1alpha1.BackupStorageConditionAccepted,
+		Status: backupv1.BackupStorageStatus{Conditions: []metav1.Condition{{
+			Type:               backupv1.BackupStorageConditionAccepted,
 			Status:             metav1.ConditionTrue,
-			Reason:             backupv1alpha1.ReasonAccepted,
+			Reason:             backupv1.ReasonAccepted,
 			ObservedGeneration: 1,
 			LastTransitionTime: metav1.Now(),
 		}}},
@@ -89,9 +89,9 @@ func s3BackupStorage(name string, endpoint string) *backupv1alpha1.BackupStorage
 }
 
 // unacceptedBackupStorage is s3BackupStorage before it has been validated.
-func unacceptedBackupStorage(name string, endpoint string) *backupv1alpha1.BackupStorage {
+func unacceptedBackupStorage(name string, endpoint string) *backupv1.BackupStorage {
 	bs := s3BackupStorage(name, endpoint)
-	bs.Status = backupv1alpha1.BackupStorageStatus{}
+	bs.Status = backupv1.BackupStorageStatus{}
 	return bs
 }
 
@@ -152,8 +152,8 @@ func TestOperatorS3(t *testing.T) {
 
 	t.Run("custom CA is read by the operator from its Secret", func(t *testing.T) {
 		bs := s3BackupStorage("s3", "https://minio.example.com")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{CA: &commonv1alpha1.CABundleSource{
-			SecretKeyRef: &commonv1alpha1.SecretKeyRef{Name: "s3-ca", Key: "ca.crt"},
+		bs.Spec.TLS = &commonv1.TLSConfig{CA: &commonv1.CABundleSource{
+			SecretKeyRef: &commonv1.SecretKeyRef{Name: "s3-ca", Key: "ca.crt"},
 		}}
 		ca := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "s3-ca", Namespace: "ns"},
@@ -173,7 +173,7 @@ func TestOperatorS3(t *testing.T) {
 
 	t.Run("skipping certificate verification is unsupported", func(t *testing.T) {
 		bs := s3BackupStorage("s3", "https://minio.example.com")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{InsecureSkipVerify: true}
+		bs.Spec.TLS = &commonv1.TLSConfig{InsecureSkipVerify: true}
 		c := newContextWith(t, bs)
 
 		_, err := operatorS3(c, bs, "some/path")
@@ -190,12 +190,12 @@ func TestOperatorS3(t *testing.T) {
 	})
 }
 
-func instanceWithStorage(storageName string) *corev1alpha1.Instance {
+func instanceWithStorage(storageName string) *oecorev1.Instance {
 	in := testInstance()
-	in.Spec.Backup = &corev1alpha1.InstanceBackupSpec{
+	in.Spec.Backup = &oecorev1.InstanceBackupSpec{
 		Enabled:  true,
-		ClassRef: commonv1alpha1.ObjectRef{Name: "mariadb"},
-		Storages: []corev1alpha1.InstanceBackupStorage{{StorageRef: commonv1alpha1.ObjectRef{Name: storageName}}},
+		ClassRef: commonv1.ObjectRef{Name: "mariadb"},
+		Storages: []oecorev1.InstanceBackupStorage{{StorageRef: commonv1.ObjectRef{Name: storageName}}},
 	}
 	return in
 }
@@ -233,7 +233,7 @@ func TestBackupStorageS3(t *testing.T) {
 		got, err := backupStorageS3(c, "s3")
 		require.NoError(t, err)
 		assert.Nil(t, got)
-		assert.Equal(t, corev1alpha1.ReasonBackupStorageNotAccepted, storageReason(t, c, "s3"))
+		assert.Equal(t, oecorev1.ReasonBackupStorageNotAccepted, storageReason(t, c, "s3"))
 	})
 
 	t.Run("holds an entry whose storage is missing", func(t *testing.T) {
@@ -242,27 +242,27 @@ func TestBackupStorageS3(t *testing.T) {
 		got, err := backupStorageS3(c, "s3")
 		require.NoError(t, err)
 		assert.Nil(t, got)
-		assert.Equal(t, corev1alpha1.ReasonBackupStorageNotFound, storageReason(t, c, "s3"))
+		assert.Equal(t, oecorev1.ReasonBackupStorageNotFound, storageReason(t, c, "s3"))
 	})
 
 	t.Run("rejects and holds an entry the operator cannot express", func(t *testing.T) {
 		bs := s3BackupStorage("s3", "https://minio.example.com:9000")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{InsecureSkipVerify: true}
+		bs.Spec.TLS = &commonv1.TLSConfig{InsecureSkipVerify: true}
 		c := newContextForInstance(t, instanceWithStorage("s3"), bs)
 
 		got, err := backupStorageS3(c, "s3")
 		require.NoError(t, err)
 		assert.Nil(t, got)
-		assert.Equal(t, corev1alpha1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
+		assert.Equal(t, oecorev1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
 	})
 }
 
 func TestBackupS3(t *testing.T) {
-	recorded := func() *backupv1alpha1.Backup {
-		return &backupv1alpha1.Backup{
+	recorded := func() *backupv1.Backup {
+		return &backupv1.Backup{
 			ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-			Spec:       backupv1alpha1.BackupSpec{StorageRef: commonv1alpha1.ObjectRef{Name: "s3"}},
-			Status:     backupv1alpha1.BackupStatus{Path: "team/backups/ns/src/uid-src/s3"},
+			Spec:       backupv1.BackupSpec{StorageRef: commonv1.ObjectRef{Name: "s3"}},
+			Status:     backupv1.BackupStatus{Path: "team/backups/ns/src/uid-src/s3"},
 		}
 	}
 
@@ -277,9 +277,9 @@ func TestBackupS3(t *testing.T) {
 	t.Run("points an imported backup under the storage prefix", func(t *testing.T) {
 		backup := recorded()
 		backup.Status.Path = ""
-		backup.Spec.Origin = backupv1alpha1.BackupOrigin{
-			Type:     backupv1alpha1.BackupOriginTypeExternal,
-			External: &backupv1alpha1.BackupOriginExternal{Path: "old/db"},
+		backup.Spec.Origin = backupv1.BackupOrigin{
+			Type:     backupv1.BackupOriginTypeExternal,
+			External: &backupv1.BackupOriginExternal{Path: "old/db"},
 		}
 		c := newContextWith(t, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -298,11 +298,11 @@ func TestBackupS3(t *testing.T) {
 	t.Run("a backup without a location points at its origin instance's path", func(t *testing.T) {
 		backup := recorded()
 		backup.Status.Path = ""
-		backup.Spec.Origin = backupv1alpha1.BackupOrigin{
-			Type:        backupv1alpha1.BackupOriginTypeInstance,
-			InstanceRef: &commonv1alpha1.ObjectRef{Name: "src"},
+		backup.Spec.Origin = backupv1.BackupOrigin{
+			Type:        backupv1.BackupOriginTypeInstance,
+			InstanceRef: &commonv1.ObjectRef{Name: "src"},
 		}
-		src := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "src", Namespace: "ns", UID: "uid-src"}}
+		src := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "src", Namespace: "ns", UID: "uid-src"}}
 		c := newContextWith(t, s3BackupStorage("s3", "https://minio.example.com:9000"), src)
 
 		got, err := backupS3(c, backup)
@@ -313,9 +313,9 @@ func TestBackupS3(t *testing.T) {
 	t.Run("a backup without a location whose origin instance is gone is an error", func(t *testing.T) {
 		backup := recorded()
 		backup.Status.Path = ""
-		backup.Spec.Origin = backupv1alpha1.BackupOrigin{
-			Type:        backupv1alpha1.BackupOriginTypeInstance,
-			InstanceRef: &commonv1alpha1.ObjectRef{Name: "src"},
+		backup.Spec.Origin = backupv1.BackupOrigin{
+			Type:        backupv1.BackupOriginTypeInstance,
+			InstanceRef: &commonv1.ObjectRef{Name: "src"},
 		}
 		c := newContextWith(t, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -376,14 +376,14 @@ func TestMapBackupState(t *testing.T) {
 
 	t.Run("no condition is pending", func(t *testing.T) {
 		got := mapBackupState(nil)
-		assert.Equal(t, backupv1alpha1.BackupStatePending, got.State)
+		assert.Equal(t, backupv1.BackupStatePending, got.State)
 		assert.Nil(t, got.CompletedAt)
 	})
 
 	t.Run("job complete is succeeded with completion time", func(t *testing.T) {
 		got := mapBackupState(completeCondition(
 			mariadbv1alpha1.ConditionReasonJobComplete, metav1.ConditionTrue, now))
-		assert.Equal(t, backupv1alpha1.BackupStateSucceeded, got.State)
+		assert.Equal(t, backupv1.BackupStateSucceeded, got.State)
 		require.NotNil(t, got.CompletedAt)
 		assert.WithinDuration(t, now, got.CompletedAt.Time, time.Second)
 	})
@@ -391,25 +391,25 @@ func TestMapBackupState(t *testing.T) {
 	t.Run("job failed is failed", func(t *testing.T) {
 		got := mapBackupState(completeCondition(
 			mariadbv1alpha1.ConditionReasonJobFailed, metav1.ConditionTrue, now))
-		assert.Equal(t, backupv1alpha1.BackupStateFailed, got.State)
+		assert.Equal(t, backupv1.BackupStateFailed, got.State)
 	})
 
 	t.Run("job running is running", func(t *testing.T) {
 		got := mapBackupState(completeCondition(
 			mariadbv1alpha1.ConditionReasonJobRunning, metav1.ConditionFalse, now))
-		assert.Equal(t, backupv1alpha1.BackupStateRunning, got.State)
+		assert.Equal(t, backupv1.BackupStateRunning, got.State)
 	})
 }
 
 func TestMapRestoreState(t *testing.T) {
 	now := time.Now()
 
-	assert.Equal(t, backupv1alpha1.RestoreStatePending, mapRestoreState(nil).State)
-	assert.Equal(t, backupv1alpha1.RestoreStateSucceeded, mapRestoreState(completeCondition(
+	assert.Equal(t, backupv1.RestoreStatePending, mapRestoreState(nil).State)
+	assert.Equal(t, backupv1.RestoreStateSucceeded, mapRestoreState(completeCondition(
 		mariadbv1alpha1.ConditionReasonJobComplete, metav1.ConditionTrue, now)).State)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, mapRestoreState(completeCondition(
+	assert.Equal(t, backupv1.RestoreStateFailed, mapRestoreState(completeCondition(
 		mariadbv1alpha1.ConditionReasonJobFailed, metav1.ConditionTrue, now)).State)
-	assert.Equal(t, backupv1alpha1.RestoreStateRunning, mapRestoreState(completeCondition(
+	assert.Equal(t, backupv1.RestoreStateRunning, mapRestoreState(completeCondition(
 		mariadbv1alpha1.ConditionReasonJobRunning, metav1.ConditionFalse, now)).State)
 }
 
@@ -417,26 +417,26 @@ func TestSyncBackup(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
 	}
-	sdkBackup := &backupv1alpha1.Backup{
+	sdkBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 			Parameters: &runtime.RawExtension{
 				Raw: []byte(`{"compression":"gzip","databases":["app"],"ignoreGlobalPriv":true}`),
 			},
 		},
-		Status: backupv1alpha1.BackupStatus{Path: dbStoragePath},
+		Status: backupv1.BackupStatus{Path: dbStoragePath},
 	}
 	c := newContextWith(t, mdb, s3BackupStorage("s3", "https://minio.example.com:9000"), sdkBackup)
 
 	p := &MariaDBProvider{}
 	exec, err := p.SyncBackup(c, sdkBackup)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStatePending, exec.State)
+	assert.Equal(t, backupv1.BackupStatePending, exec.State)
 	require.NotNil(t, exec.OperatorBackupRef)
 	assert.Equal(t, "backup-1", exec.OperatorBackupRef.Name)
 	assert.Equal(t, mariadbv1alpha1.GroupVersion.Group, exec.OperatorBackupRef.Group)
@@ -474,14 +474,14 @@ func TestSyncBackupDoesNotMutateExistingSpec(t *testing.T) {
 			},
 		},
 	}
-	sdkBackup := &backupv1alpha1.Backup{
+	sdkBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
 	}
 	c := newContextWith(t, mdb, s3BackupStorage("s3", "https://new.example.com:9000"), sdkBackup, existing)
@@ -497,14 +497,14 @@ func TestSyncBackupDoesNotMutateExistingSpec(t *testing.T) {
 }
 
 func TestSyncBackupPendingWithoutMariaDB(t *testing.T) {
-	sdkBackup := &backupv1alpha1.Backup{
+	sdkBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
 	}
 	c := newContextWith(t, s3BackupStorage("s3", "https://minio.example.com:9000"), sdkBackup)
@@ -512,23 +512,23 @@ func TestSyncBackupPendingWithoutMariaDB(t *testing.T) {
 	p := &MariaDBProvider{}
 	exec, err := p.SyncBackup(c, sdkBackup)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStatePending, exec.State)
+	assert.Equal(t, backupv1.BackupStatePending, exec.State)
 }
 
 func TestSyncRestoreWaitsForSucceededBackup(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	sourceBackup := &backupv1alpha1.Backup{
+	sourceBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Status:     backupv1alpha1.BackupStatus{State: backupv1alpha1.BackupStateRunning},
+		Status:     backupv1.BackupStatus{State: backupv1.BackupStateRunning},
 	}
 
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "backup-1"}},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "backup-1"}},
 			},
 		},
 	}
@@ -537,7 +537,7 @@ func TestSyncRestoreWaitsForSucceededBackup(t *testing.T) {
 	p := &MariaDBProvider{}
 	out, err := p.SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStatePending, out.State)
+	assert.Equal(t, backupv1.RestoreStatePending, out.State)
 
 	// The operator Restore must not be created until the source Backup succeeds.
 	err = c.Get(&mariadbv1alpha1.Restore{}, "restore-1")
@@ -547,29 +547,29 @@ func TestSyncRestoreWaitsForSucceededBackup(t *testing.T) {
 func TestSyncRestoreRejectsMissingBackupData(t *testing.T) {
 	key := dbStoragePath + "/backup.2026-12-09T12:00:00Z.sql"
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	source := &backupv1alpha1.Backup{
+	source := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        "backup-1",
 			Namespace:   "ns",
 			Annotations: map[string]string{backupObjectKeyAnnotation: key},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin:     backupv1alpha1.BackupOrigin{Type: backupv1alpha1.BackupOriginTypeInstance},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+		Spec: backupv1.BackupSpec{
+			Origin:     backupv1.BackupOrigin{Type: backupv1.BackupOriginTypeInstance},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
-		Status: backupv1alpha1.BackupStatus{
-			State: backupv1alpha1.BackupStateSucceeded,
+		Status: backupv1.BackupStatus{
+			State: backupv1.BackupStateSucceeded,
 			Path:  dbStoragePath,
 		},
 	}
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{
-					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type: backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{
+					BackupRef: commonv1.ObjectRef{Name: source.Name},
 				},
 			},
 		},
@@ -581,23 +581,23 @@ func TestSyncRestoreRejectsMissingBackupData(t *testing.T) {
 
 	exec, err := (&MariaDBProvider{}).SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, exec.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, exec.State)
 	assert.Contains(t, exec.Message, "data no longer exists")
 }
 
 func TestSyncRestoreCreatesOperatorRestore(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	sourceBackup := &backupv1alpha1.Backup{
+	sourceBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Status:     backupv1alpha1.BackupStatus{State: backupv1alpha1.BackupStateSucceeded},
+		Status:     backupv1.BackupStatus{State: backupv1.BackupStateSucceeded},
 	}
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "backup-1"}},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "backup-1"}},
 			},
 		},
 	}
@@ -618,23 +618,23 @@ func TestSyncRestoreCreatesOperatorRestore(t *testing.T) {
 
 func TestSyncRestoreRejectsBackupFromAnotherInstance(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	sourceBackup := &backupv1alpha1.Backup{
+	sourceBackup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "other-db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "other-db"},
 			},
 		},
-		Status: backupv1alpha1.BackupStatus{State: backupv1alpha1.BackupStateSucceeded},
+		Status: backupv1.BackupStatus{State: backupv1.BackupStateSucceeded},
 	}
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "backup-1"}},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "backup-1"}},
 			},
 		},
 	}
@@ -643,7 +643,7 @@ func TestSyncRestoreRejectsBackupFromAnotherInstance(t *testing.T) {
 	p := &MariaDBProvider{}
 	out, err := p.SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, out.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, out.State)
 	assert.Contains(t, out.Message, "spec.dataSource")
 
 	err = c.Get(&mariadbv1alpha1.Restore{}, "restore-1")
@@ -654,7 +654,7 @@ func TestCleanupBackup(t *testing.T) {
 	t.Run("absent operator backup is done", func(t *testing.T) {
 		c := newContextWith(t)
 		p := &MariaDBProvider{}
-		done, err := p.CleanupBackup(c, &backupv1alpha1.Backup{
+		done, err := p.CleanupBackup(c, &backupv1.Backup{
 			ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
 		})
 		require.NoError(t, err)
@@ -667,7 +667,7 @@ func TestCleanupBackup(t *testing.T) {
 		}
 		c := newContextWith(t, opBackup)
 		p := &MariaDBProvider{}
-		done, err := p.CleanupBackup(c, &backupv1alpha1.Backup{
+		done, err := p.CleanupBackup(c, &backupv1.Backup{
 			ObjectMeta: metav1.ObjectMeta{Name: "backup-1", Namespace: "ns"},
 		})
 		require.NoError(t, err)

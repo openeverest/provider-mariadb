@@ -15,7 +15,7 @@
 # mysqld-exporter Deployment and the class's extension creates the scrape
 # objects from the endpoints the Instance publishes in
 # status.monitoring.sources.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: example-instance-monitoring

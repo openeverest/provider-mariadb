@@ -32,12 +32,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
 
-const providerNamespace = "everest-system"
+const providerNamespace = "openeverest-system"
 
 type patchOptionRecorder struct {
 	client.Client
@@ -193,7 +193,7 @@ func TestSyncMariaDB_DataPlaneUpdate(t *testing.T) {
 		topology    string
 		existing    *mariadbv1alpha1.MariaDB
 		noOperator  bool
-		maintenance *corev1alpha1.MaintenanceSpec
+		maintenance *oecorev1.MaintenanceSpec
 		wantUpdate  bool
 		wantPending bool
 	}{
@@ -216,15 +216,15 @@ func TestSyncMariaDB_DataPlaneUpdate(t *testing.T) {
 		},
 		{
 			name: "approved update", topology: "galera", existing: dataPlaneMariaDB("galera", "26.10.1"),
-			maintenance: &corev1alpha1.MaintenanceSpec{Approved: token}, wantUpdate: true,
+			maintenance: &oecorev1.MaintenanceSpec{Approved: token}, wantUpdate: true,
 		},
 		{
 			name: "approval for another update", topology: "galera", existing: dataPlaneMariaDB("galera", "26.10.1"),
-			maintenance: &corev1alpha1.MaintenanceSpec{Approved: dataPlaneTokenPrefix + "26.10.1"}, wantPending: true,
+			maintenance: &oecorev1.MaintenanceSpec{Approved: dataPlaneTokenPrefix + "26.10.1"}, wantPending: true,
 		},
 		{
 			name: "rolling restarts approved up front", topology: "replication", existing: dataPlaneMariaDB("replication", "26.10.1"),
-			maintenance: &corev1alpha1.MaintenanceSpec{AutoApproveUpTo: corev1alpha1.MaintenanceRollingRestart}, wantUpdate: true,
+			maintenance: &oecorev1.MaintenanceSpec{AutoApproveUpTo: oecorev1.MaintenanceRollingRestart}, wantUpdate: true,
 		},
 	}
 	for _, tt := range tests {
@@ -251,7 +251,7 @@ func TestSyncMariaDB_DataPlaneUpdate(t *testing.T) {
 			}
 			require.Len(t, pending, 1)
 			assert.Equal(t, token, pending[0].ApprovalToken)
-			assert.Equal(t, corev1alpha1.MaintenanceRollingRestart, pending[0].Severity)
+			assert.Equal(t, oecorev1.MaintenanceRollingRestart, pending[0].Severity)
 			assert.Contains(t, pending[0].Description, "from 26.10.1 to 26.10.2")
 		})
 	}
@@ -291,7 +291,7 @@ func TestSyncMariaDB_GaleraRecoveryOption(t *testing.T) {
 				objs = append(objs, tt.existing)
 			}
 			h := newSyncHarness(t, "galera", nil, objs...)
-			h.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: tt.approved}
+			h.Instance().Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: tt.approved}
 
 			require.NoError(t, SyncMariaDB(h.Context))
 
@@ -305,18 +305,18 @@ func TestSyncMariaDB_GaleraRecoveryOption(t *testing.T) {
 			}
 			require.Len(t, pending, 1)
 			assert.Equal(t, galeraRecoveryToken, pending[0].ApprovalToken)
-			assert.Equal(t, corev1alpha1.MaintenanceRollingRestart, pending[0].Severity)
+			assert.Equal(t, oecorev1.MaintenanceRollingRestart, pending[0].Severity)
 		})
 	}
 }
 
 func TestHoldDataPlaneUpdates(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 
-	instance := func(name, provider string) *corev1alpha1.Instance {
-		in := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
+	instance := func(name, provider string) *oecorev1.Instance {
+		in := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
 		in.Spec.ProviderRef.Name = provider
 		return in
 	}

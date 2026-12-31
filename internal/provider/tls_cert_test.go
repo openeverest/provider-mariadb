@@ -36,7 +36,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -226,7 +226,7 @@ func TestApproveAdditionalNames(t *testing.T) {
 	tests := []struct {
 		name        string
 		existing    *mariadbv1alpha1.TLS
-		approved    func(token string) *corev1alpha1.MaintenanceSpec
+		approved    func(token string) *oecorev1.MaintenanceSpec
 		wantNames   []string
 		wantPending bool
 	}{
@@ -249,16 +249,16 @@ func TestApproveAdditionalNames(t *testing.T) {
 		{
 			name:     "approved names",
 			existing: &mariadbv1alpha1.TLS{Enabled: true},
-			approved: func(token string) *corev1alpha1.MaintenanceSpec {
-				return &corev1alpha1.MaintenanceSpec{Approved: token}
+			approved: func(token string) *oecorev1.MaintenanceSpec {
+				return &oecorev1.MaintenanceSpec{Approved: token}
 			},
 			wantNames: names,
 		},
 		{
 			name:     "rolling restarts approved up front",
 			existing: &mariadbv1alpha1.TLS{Enabled: true},
-			approved: func(string) *corev1alpha1.MaintenanceSpec {
-				return &corev1alpha1.MaintenanceSpec{AutoApproveUpTo: corev1alpha1.MaintenanceRollingRestart}
+			approved: func(string) *oecorev1.MaintenanceSpec {
+				return &oecorev1.MaintenanceSpec{AutoApproveUpTo: oecorev1.MaintenanceRollingRestart}
 			},
 			wantNames: names,
 		},
@@ -280,7 +280,7 @@ func TestApproveAdditionalNames(t *testing.T) {
 			}
 			require.Len(t, pending, 1)
 			assert.Equal(t, additionalNamesToken(names), pending[0].ApprovalToken)
-			assert.Equal(t, corev1alpha1.MaintenanceRollingRestart, pending[0].Severity)
+			assert.Equal(t, oecorev1.MaintenanceRollingRestart, pending[0].Severity)
 		})
 	}
 	assert.NotEqual(t, additionalNamesToken(names), additionalNamesToken(nil), "removing the names is a change of its own")

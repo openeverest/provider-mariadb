@@ -4,7 +4,7 @@
 # from it. Chainsaw asserts are partial: only the fields listed here are
 # checked. The password refs verify that root and initial-user passwords land
 # in separate Secrets so the operator generates both keys.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-instance
@@ -31,10 +31,10 @@ spec:
   # Replication connections stay stopped when the server starts.
   (contains(myCnf, 'skip-slave-start')): true
   rootPasswordSecretKeyRef:
-    name: everest-secrets-test-instance-root
+    name: test-instance-credentials-root
     key: root-password
     generate: true
   passwordSecretKeyRef:
-    name: everest-secrets-test-instance
+    name: test-instance-credentials
     key: password
     generate: true

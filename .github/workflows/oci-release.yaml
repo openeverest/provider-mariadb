@@ -102,7 +102,7 @@ jobs:
           \`\`\`bash
           helm install provider-mariadb \\
             oci://${REGISTRY}/${{ github.repository_owner }}/charts/provider-mariadb \\
-            --version ${VERSION} -n everest-system
+            --version ${VERSION} -n openeverest-system
           \`\`\`
           EOF
 

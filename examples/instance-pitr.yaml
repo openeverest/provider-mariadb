@@ -14,7 +14,7 @@
 # The recovery window is published on status.backup.storages[].pitr. To recover,
 # create a new Instance with spec.dataSource.type: PointInTime referencing this
 # Instance and storage (see the README).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mariadb-pitr
@@ -47,7 +47,7 @@ spec:
             enabled: true
             cron: "0 * * * *"
             retention:
-              type: time
+              type: Time
               duration: 1d
             parameters:
               type: physical

@@ -32,10 +32,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -178,15 +178,15 @@ func (sc *statusCluster) context(t *testing.T) *controller.Context {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
 	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default", UID: "uid"},
-		Spec: corev1alpha1.InstanceSpec{
-			Topology: &corev1alpha1.TopologySpec{Type: sc.topology},
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Topology: &oecorev1.TopologySpec{Type: sc.topology},
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {
 					Type:     common.ComponentTypeMariaDB,
 					Replicas: ptr.To(sc.replicas),
@@ -196,7 +196,7 @@ func (sc *statusCluster) context(t *testing.T) *controller.Context {
 		},
 	}
 	if sc.proxy {
-		instance.Spec.Components[common.ComponentProxy] = corev1alpha1.ComponentSpec{
+		instance.Spec.Components[common.ComponentProxy] = oecorev1.ComponentSpec{
 			Type:       "maxscale",
 			Image:      testMaxScaleImage,
 			Parameters: &runtime.RawExtension{Raw: []byte(`{"enabled":true}`)},
@@ -224,8 +224,8 @@ func (sc *statusCluster) context(t *testing.T) *controller.Context {
 	cl := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(objs...).
-		WithIndex(&backupv1alpha1.Restore{}, controller.IndexRestoreInstanceName, func(o client.Object) []string {
-			return []string{o.(*backupv1alpha1.Restore).Spec.InstanceRef.Name}
+		WithIndex(&backupv1.Restore{}, controller.IndexRestoreInstanceName, func(o client.Object) []string {
+			return []string{o.(*backupv1.Restore).Spec.InstanceRef.Name}
 		}).
 		Build()
 	return controller.NewContext(context.Background(), cl, instance, common.ProviderName)
@@ -337,7 +337,7 @@ func TestStatusMariaDB_Upgrading(t *testing.T) {
 	assert.False(t, status.Converged)
 	require.Len(t, status.Operations, 1)
 	assert.Equal(t, controller.Operation{
-		Type:    corev1alpha1.ConditionUpgrading,
+		Type:    oecorev1.ConditionUpgrading,
 		Reason:  reasonRollingOutImage,
 		Message: "Rolling out image " + statusTestImage,
 	}, status.Operations[0])
@@ -396,7 +396,7 @@ func TestStatusMariaDB_Problems(t *testing.T) {
 		{"scale out error", notReadyCondition(mariadbv1alpha1.ConditionReasonScaleOutError, "scale out failed"), reasonScaleOutFailed},
 		{"replica recovery error", notReadyCondition(mariadbv1alpha1.ConditionReasonReplicaRecoverError, "recovery failed"), reasonReplicaRecoveryFailed},
 		{"binlog archiving error", notReadyCondition(mariadbv1alpha1.ConditionReasonArchiveBinlogsError, "archive failed"), reasonBinlogArchivingFailed},
-		{"unhealthy pass", notReadyCondition(mariadbv1alpha1.ConditionReasonHealthy, "connection refused"), corev1alpha1.ReasonEngineError},
+		{"unhealthy pass", notReadyCondition(mariadbv1alpha1.ConditionReasonHealthy, "connection refused"), oecorev1.ReasonEngineError},
 		{"conflicting write", notReadyCondition(mariadbv1alpha1.ConditionReasonHealthy,
 			"Operation cannot be fulfilled on mariadbs.k8s.mariadb.com \"test\": the object has been modified"), ""},
 		{"wait", notReadyCondition(mariadbv1alpha1.ConditionReasonInitializing, "Initializing"), ""},
@@ -464,8 +464,8 @@ func TestStatusMariaDB_StorageResizing(t *testing.T) {
 	status := sc.status(t)
 	assert.False(t, status.Converged)
 	require.Len(t, status.Operations, 1)
-	assert.Equal(t, corev1alpha1.ConditionStorageResizing, status.Operations[0].Type)
-	assert.Equal(t, corev1alpha1.ReasonStorageFileSystemResizePending, status.Operations[0].Reason)
+	assert.Equal(t, oecorev1.ConditionStorageResizing, status.Operations[0].Type)
+	assert.Equal(t, oecorev1.ReasonStorageFileSystemResizePending, status.Operations[0].Reason)
 }
 
 func TestStatusMariaDB_Restores(t *testing.T) {
@@ -477,10 +477,10 @@ func TestStatusMariaDB_Restores(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, status.Converged)
 		assert.Equal(t, "Restoring backup-1", status.Message)
-		assert.Equal(t, []string{corev1alpha1.ConditionRestoring}, operationTypes(status))
-		assert.Equal(t, corev1alpha1.ReasonSeeding, status.Operations[0].Reason)
+		assert.Equal(t, []string{oecorev1.ConditionRestoring}, operationTypes(status))
+		assert.Equal(t, oecorev1.ReasonSeeding, status.Operations[0].Reason)
 		assert.Equal(t, controller.Unavailable, status.Available)
-		assert.Equal(t, corev1alpha1.ReasonLoadingData, status.AvailableReason)
+		assert.Equal(t, oecorev1.ReasonLoadingData, status.AvailableReason)
 		assert.True(t, status.ConnectionDetails.IsEmpty(), "an empty database is not handed out")
 	})
 
@@ -507,21 +507,21 @@ func TestStatusMariaDB_Restores(t *testing.T) {
 	t.Run("in-place restore", func(t *testing.T) {
 		sc := readyCluster("galera", 3)
 		sc.extra = append(sc.extra,
-			&backupv1alpha1.Restore{
+			&backupv1.Restore{
 				ObjectMeta: metav1.ObjectMeta{Name: "r1", Namespace: "default"},
-				Spec:       backupv1alpha1.RestoreSpec{InstanceRef: commonv1alpha1.ObjectRef{Name: "test"}},
-				Status:     backupv1alpha1.RestoreStatus{State: backupv1alpha1.RestoreStateRunning},
+				Spec:       backupv1.RestoreSpec{InstanceRef: commonv1.ObjectRef{Name: "test"}},
+				Status:     backupv1.RestoreStatus{State: backupv1.RestoreStateRunning},
 			},
-			&backupv1alpha1.Restore{
+			&backupv1.Restore{
 				ObjectMeta: metav1.ObjectMeta{Name: "r0", Namespace: "default"},
-				Spec:       backupv1alpha1.RestoreSpec{InstanceRef: commonv1alpha1.ObjectRef{Name: "test"}},
-				Status:     backupv1alpha1.RestoreStatus{State: backupv1alpha1.RestoreStateSucceeded},
+				Spec:       backupv1.RestoreSpec{InstanceRef: commonv1.ObjectRef{Name: "test"}},
+				Status:     backupv1.RestoreStatus{State: backupv1.RestoreStateSucceeded},
 			},
 		)
 		status := sc.status(t)
 		assert.False(t, status.Converged)
 		assert.Equal(t, "Restore r1 is running", status.Message)
-		assert.Equal(t, []string{corev1alpha1.ConditionRestoring}, operationTypes(status))
+		assert.Equal(t, []string{oecorev1.ConditionRestoring}, operationTypes(status))
 		assert.Equal(t, reasonRestoring, status.AvailableReason)
 	})
 }

@@ -8,10 +8,10 @@ import (
 	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -27,8 +27,8 @@ import (
 
 const snapshotParams = `{"bootstrap":{"volumeSnapshot":{"name":"snap"}}}`
 
-func withSnapshot(raw string) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func withSnapshot(raw string) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		engine := in.Spec.Components[common.ComponentEngine]
 		engine.Parameters = &runtime.RawExtension{Raw: []byte(raw)}
 		in.Spec.Components[common.ComponentEngine] = engine
@@ -38,42 +38,42 @@ func withSnapshot(raw string) func(*corev1alpha1.Instance) {
 func TestValidateVolumeSnapshotBootstrap(t *testing.T) {
 	t.Parallel()
 	v := validationtest.New(t, New(), providerSpecPath)
-	ready := func(in *corev1alpha1.Instance) { in.Status.Version = reconciledVersion }
+	ready := func(in *oecorev1.Instance) { in.Status.Version = reconciledVersion }
 
 	tests := []struct {
 		name string
-		old  []func(*corev1alpha1.Instance)
-		in   []func(*corev1alpha1.Instance)
+		old  []func(*oecorev1.Instance)
+		in   []func(*oecorev1.Instance)
 		want []string
 	}{
-		{name: "from a snapshot", in: []func(*corev1alpha1.Instance){withSnapshot(snapshotParams)}},
+		{name: "from a snapshot", in: []func(*oecorev1.Instance){withSnapshot(snapshotParams)}},
 		{
 			name: "invalid name",
-			in:   []func(*corev1alpha1.Instance){withSnapshot(`{"bootstrap":{"volumeSnapshot":{"name":"Not_A_Name"}}}`)},
+			in:   []func(*oecorev1.Instance){withSnapshot(`{"bootstrap":{"volumeSnapshot":{"name":"Not_A_Name"}}}`)},
 			want: []string{"spec.components[engine].parameters.bootstrap.volumeSnapshot.name"},
 		},
 		{
 			name: "kept",
-			old:  []func(*corev1alpha1.Instance){withSnapshot(snapshotParams), ready},
-			in:   []func(*corev1alpha1.Instance){withSnapshot(snapshotParams)},
+			old:  []func(*oecorev1.Instance){withSnapshot(snapshotParams), ready},
+			in:   []func(*oecorev1.Instance){withSnapshot(snapshotParams)},
 		},
 		{
 			name: "changed",
-			old:  []func(*corev1alpha1.Instance){withSnapshot(snapshotParams), ready},
-			in:   []func(*corev1alpha1.Instance){withSnapshot(`{"bootstrap":{"volumeSnapshot":{"name":"other"}}}`)},
+			old:  []func(*oecorev1.Instance){withSnapshot(snapshotParams), ready},
+			in:   []func(*oecorev1.Instance){withSnapshot(`{"bootstrap":{"volumeSnapshot":{"name":"other"}}}`)},
 			want: []string{"spec.components[engine].parameters.bootstrap.volumeSnapshot"},
 		},
 		{
 			name: "added after creation",
-			old:  []func(*corev1alpha1.Instance){ready},
-			in:   []func(*corev1alpha1.Instance){withSnapshot(snapshotParams)},
+			old:  []func(*oecorev1.Instance){ready},
+			in:   []func(*oecorev1.Instance){withSnapshot(snapshotParams)},
 			want: []string{"spec.components[engine].parameters.bootstrap.volumeSnapshot"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			var old *corev1alpha1.Instance
+			var old *oecorev1.Instance
 			if tt.old != nil {
 				old = validationtest.Load(t, standaloneFixture)
 				for _, f := range tt.old {
@@ -95,7 +95,7 @@ func TestValidateVolumeSnapshotBootstrap(t *testing.T) {
 	t.Run("with a data source", func(t *testing.T) {
 		in := validationtest.Load(t, standaloneFixture)
 		withSnapshot(snapshotParams)(in)
-		in.Spec.DataSource = &backupv1alpha1.DataSource{Type: backupv1alpha1.DataSourceTypeBackup}
+		in.Spec.DataSource = &backupv1.DataSource{Type: backupv1.DataSourceTypeBackup}
 		errs := validateVolumeSnapshotBootstrap(in, nil)
 		require.Len(t, errs, 1)
 		assert.Contains(t, errs[0].Error(), "spec.dataSource")
@@ -109,7 +109,7 @@ func snapshotContext(t *testing.T, params string, objs ...client.Object) (*contr
 	scheme.AddKnownTypeWithName(volumeSnapshotGVK, &unstructured.Unstructured{})
 	instance := testInstance()
 	instance.UID = "db-uid"
-	instance.Spec.Components = map[string]corev1alpha1.ComponentSpec{common.ComponentEngine: {}}
+	instance.Spec.Components = map[string]oecorev1.ComponentSpec{common.ComponentEngine: {}}
 	if params != "" {
 		withSnapshot(params)(instance)
 	}

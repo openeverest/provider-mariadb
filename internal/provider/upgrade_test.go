@@ -25,15 +25,15 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
 
 func TestCheckUpgrade(t *testing.T) {
-	instance := func(mutate ...func(*corev1alpha1.Instance)) corev1alpha1.Instance {
-		in := corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"}}
+	instance := func(mutate ...func(*oecorev1.Instance)) oecorev1.Instance {
+		in := oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"}}
 		for _, m := range mutate {
 			m(&in)
 		}
@@ -43,7 +43,7 @@ func TestCheckUpgrade(t *testing.T) {
 		name       string
 		target     string
 		existing   *mariadbv1alpha1.MariaDB
-		instance   corev1alpha1.Instance
+		instance   oecorev1.Instance
 		wantReason string
 		wantSev    controller.UpgradeSeverity
 	}{
@@ -58,7 +58,7 @@ func TestCheckUpgrade(t *testing.T) {
 		},
 		{
 			name: "deleting Instance is skipped", target: "26.10.2", existing: dataPlaneMariaDB("replication", "26.10.0"),
-			instance: instance(func(in *corev1alpha1.Instance) { in.DeletionTimestamp = &metav1.Time{} }),
+			instance: instance(func(in *oecorev1.Instance) { in.DeletionTimestamp = &metav1.Time{} }),
 		},
 		{
 			name: "rollback below the data plane warns", target: "26.10.1",
@@ -76,9 +76,9 @@ func TestCheckUpgrade(t *testing.T) {
 		},
 		{
 			name: "held maintenance warns", target: "26.10.2", existing: dataPlaneMariaDB("galera", "26.10.2"),
-			instance: instance(func(in *corev1alpha1.Instance) {
-				in.Status.PendingMaintenance = []corev1alpha1.PendingMaintenanceAction{{
-					Description: "restart", Severity: corev1alpha1.MaintenanceRollingRestart, ApprovalToken: "t",
+			instance: instance(func(in *oecorev1.Instance) {
+				in.Status.PendingMaintenance = []oecorev1.PendingMaintenanceAction{{
+					Description: "restart", Severity: oecorev1.MaintenanceRollingRestart, ApprovalToken: "t",
 				}}
 			}),
 			wantReason: reasonMaintenancePending, wantSev: controller.UpgradeWarning,
@@ -95,7 +95,7 @@ func TestCheckUpgrade(t *testing.T) {
 			}
 			h := controller.NewHookContext(context.Background(), builder.Build(), common.ProviderName)
 
-			issues := New().CheckUpgrade(h, nil, []corev1alpha1.Instance{tt.instance})
+			issues := New().CheckUpgrade(h, nil, []oecorev1.Instance{tt.instance})
 
 			if tt.wantReason == "" {
 				assert.Empty(t, issues)

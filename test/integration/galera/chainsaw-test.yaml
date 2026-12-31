@@ -110,7 +110,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-galera-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \
@@ -125,7 +125,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-galera-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               old_uid=$(kubectl -n "$NAMESPACE" get pod test-galera-2 -o jsonpath='{.metadata.uid}')
               kubectl -n "$NAMESPACE" delete pod test-galera-2 --wait=false
@@ -197,7 +197,7 @@ spec:
         - script:
             content: |
               set -eu
-              rootpw=$(kubectl -n "$NAMESPACE" get secret everest-secrets-test-galera-root \
+              rootpw=$(kubectl -n "$NAMESPACE" get secret test-galera-credentials-root \
                 -o jsonpath='{.data.root-password}' | base64 -d)
               kubectl -n "$NAMESPACE" exec test-galera-0 -c mariadb -- \
                 env MYSQL_PWD="$rootpw" mariadb -u root -e \
@@ -247,11 +247,11 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: test-galera
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-galera
             timeout: 2m

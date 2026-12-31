@@ -37,8 +37,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -246,7 +246,7 @@ func migrateHelmFieldOwnership(ctx context.Context, cl client.Client, deployment
 // provider releases before maintenance gating left the switch on. The next
 // Sync takes the field back.
 func HoldDataPlaneUpdates(ctx context.Context, cl client.Client) error {
-	instances := &corev1alpha1.InstanceList{}
+	instances := &oecorev1.InstanceList{}
 	if err := cl.List(ctx, instances); err != nil {
 		return fmt.Errorf("list Instances: %w", err)
 	}

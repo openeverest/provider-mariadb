@@ -29,9 +29,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
 // importedPITRName derives the name of the operator PhysicalBackup and
@@ -55,7 +55,7 @@ func importedPITRName(instance string) string {
 // PointInTimeRecovery. They are owned by the Instance.
 func importedPointInTimeRecovery(
 	c *controller.Context,
-	pit *backupv1alpha1.DataSourcePointInTime,
+	pit *backupv1.DataSourcePointInTime,
 ) (*mariadbv1alpha1.LocalObjectReference, error) {
 	base, err := importedPITRBase(c, pit)
 	if err != nil || base == nil {
@@ -94,7 +94,7 @@ func importedPointInTimeRecovery(
 		pitr.Spec.PhysicalBackupRef = mariadbv1alpha1.LocalObjectReference{Name: name}
 		pitr.Spec.PointInTimeRecoveryStorage = mariadbv1alpha1.PointInTimeRecoveryStorage{S3: binlogs}
 		// See reconcileStrictPITR.
-		pitr.Spec.StrictMode = pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate
+		pitr.Spec.StrictMode = pit.RecoveryTarget == backupv1.RecoveryTargetDate
 		return controllerutil.SetControllerReference(c.Instance(), pitr, c.Client().Scheme())
 	}); err != nil {
 		return nil, fmt.Errorf("reconcile imported PointInTimeRecovery %q: %w", name, err)
@@ -113,13 +113,13 @@ func importedPointInTimeRecovery(
 // there is. Several other namespaces are ambiguous and rejected.
 func importedPITRBase(
 	c *controller.Context,
-	pit *backupv1alpha1.DataSourcePointInTime,
-) (*backupv1alpha1.Backup, error) {
-	list := &backupv1alpha1.BackupList{}
+	pit *backupv1.DataSourcePointInTime,
+) (*backupv1.Backup, error) {
+	list := &backupv1.BackupList{}
 	if err := c.List(list, client.MatchingLabels{sourceInstanceLabel: pit.Source.InstanceRef.Name}); err != nil {
 		return nil, fmt.Errorf("list imported Backups: %w", err)
 	}
-	byNamespace := map[string][]*backupv1alpha1.Backup{}
+	byNamespace := map[string][]*backupv1.Backup{}
 	for i := range list.Items {
 		b := &list.Items[i]
 		if !isImported(b) || b.Spec.StorageRef.Name != pit.Source.StorageRef.Name {
@@ -135,7 +135,7 @@ func importedPITRBase(
 	if !ok && len(byNamespace) > 1 {
 		namespaces := slices.Sorted(maps.Keys(byNamespace))
 		return nil, &controller.DataSourceConfigError{
-			Reason: corev1alpha1.ReasonDataSourceFailed,
+			Reason: oecorev1.ReasonDataSourceFailed,
 			Message: fmt.Sprintf("imported physical Backups of Instance %q on storage %q come from several namespaces (%s); "+
 				"recover in the namespace the source Instance ran in",
 				pit.Source.InstanceRef.Name, pit.Source.StorageRef.Name, strings.Join(namespaces, ", ")),
@@ -146,11 +146,11 @@ func importedPITRBase(
 			candidates = backups
 		}
 	}
-	var base *backupv1alpha1.Backup
+	var base *backupv1.Backup
 	found := len(candidates) > 0
 	for _, b := range candidates {
 		started := b.Spec.Origin.External.StartedAt
-		if pit.RecoveryTarget == backupv1alpha1.RecoveryTargetDate && started.After(pit.Date.Time) {
+		if pit.RecoveryTarget == backupv1.RecoveryTargetDate && started.After(pit.Date.Time) {
 			continue
 		}
 		if base == nil || started.After(base.Spec.Origin.External.StartedAt.Time) {
@@ -159,7 +159,7 @@ func importedPITRBase(
 	}
 	if found && base == nil {
 		return nil, &controller.DataSourceConfigError{
-			Reason: corev1alpha1.ReasonDataSourceFailed,
+			Reason: oecorev1.ReasonDataSourceFailed,
 			Message: fmt.Sprintf("no imported physical Backup of Instance %q on storage %q started at or before %s",
 				pit.Source.InstanceRef.Name, pit.Source.StorageRef.Name, pit.Date.UTC().Format("2006-01-02T15:04:05Z")),
 		}

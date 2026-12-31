@@ -13,7 +13,7 @@
 # its CA is then published in the connection Secret instead of the MariaDB one.
 #
 # Disabling the proxy (enabled: false) removes MaxScale.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mariadb-maxscale
@@ -41,4 +41,4 @@ spec:
           cpu: 100m
           memory: 256Mi
       service:
-        serviceType: ClusterIP
+        type: ClusterIP

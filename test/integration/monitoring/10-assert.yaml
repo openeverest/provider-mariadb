@@ -1,14 +1,14 @@
 # The prometheus entry resolves to ExtensionManaged because the mariadb
 # component type declares metrics: Exporter; its Configured condition belongs
 # to the class controller, which is not running here.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   labels:
     core.openeverest.io/instance: test-instance-monitoring
     monitoring.openeverest.io/entry: prometheus
   ownerReferences:
-    - apiVersion: core.openeverest.io/v1alpha1
+    - apiVersion: core.openeverest.io/v1
       kind: Instance
       name: test-instance-monitoring
 spec:

@@ -31,9 +31,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition/components"
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -62,18 +62,19 @@ const (
 var errTLSCABundleNotReady = errors.New("TLS CA bundle is not ready")
 
 // userSecretName returns the name of the Secret holding the initial user's password
-// for the given instance. Follows the OpenEverest convention used across providers and
-// is the Secret surfaced through the connection details.
+// for the given instance, following the convention of the OpenEverest providers.
 func userSecretName(instanceName string) string {
-	return "everest-secrets-" + instanceName
+	return instanceName + "-credentials"
 }
 
 // rootSecretName returns the name of the Secret holding the root password for the given
 // instance. The root password lives in a dedicated Secret because the operator generates
 // each password Secret only when the whole Secret is absent, so root and user passwords
-// cannot share a single Secret.
+// cannot share a single Secret. The -root suffix comes last so that the name never
+// equals another instance's userSecretName: <instance>-root-credentials would be the user
+// Secret of an instance named <instance>-root.
 func rootSecretName(instanceName string) string {
-	return "everest-secrets-" + instanceName + "-root"
+	return userSecretName(instanceName) + "-root"
 }
 
 // SyncMariaDB server-side applies the MariaDB CR built from the Instance spec.
@@ -218,7 +219,7 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 	// The user's affinity, or for HA topologies a soft pod anti-affinity that
 	// spreads nodes without blocking scheduling. AntiAffinityEnabled stays unset
 	// so the operator does not default a competing affinity.
-	scheduling := ptr.Deref(engine.SchedulingPolicy, commonv1alpha1.SchedulingPolicy{})
+	scheduling := ptr.Deref(engine.SchedulingPolicy, commonv1.SchedulingPolicy{})
 	affinity := buildAffinity(scheduling.Affinity, ha, c.Name())
 
 	// Only the TLS switches are declared, so the operator's generated
@@ -311,7 +312,7 @@ func desiredMariaDB(c *controller.Context) (*mariadbv1alpha1.MariaDB, error) {
 
 // engineStorageSize returns the data volume size requested for the engine, or
 // the provider default.
-func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
+func engineStorageSize(engine oecorev1.ComponentSpec) resource.Quantity {
 	if engine.Storage != nil && !engine.Storage.Size.IsZero() {
 		return engine.Storage.Size
 	}
@@ -320,7 +321,7 @@ func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
 
 // resolveEngineImage returns the engine image from the component override, its
 // selected version, or the provider default.
-func resolveEngineImage(c *controller.Context, engine corev1alpha1.ComponentSpec) (string, error) {
+func resolveEngineImage(c *controller.Context, engine oecorev1.ComponentSpec) (string, error) {
 	if engine.Image != "" {
 		return engine.Image, nil
 	}
@@ -348,7 +349,7 @@ func generatedSecretKeyRef(name, key string) mariadbv1alpha1.GeneratedSecretKeyR
 	}
 }
 
-func physicalRestoreCredentialReset(image string, in *corev1alpha1.Instance) mariadbv1alpha1.Container {
+func physicalRestoreCredentialReset(image string, in *oecorev1.Instance) mariadbv1alpha1.Container {
 	return mariadbv1alpha1.Container{
 		Name:            restoreCredentialsInitContainer,
 		Image:           image,
@@ -423,12 +424,12 @@ printf '%s' "$OPENEVEREST_INSTANCE_UID" > "$marker"
 // configureService maps the SDK Service exposure request onto the operator's
 // ServiceTemplate. Returns nil when no exposure is requested (operator defaults
 // to a ClusterIP Service).
-func configureService(svc *corev1alpha1.Service) *mariadbv1alpha1.ServiceTemplate {
+func configureService(svc *oecorev1.Service) *mariadbv1alpha1.ServiceTemplate {
 	if svc == nil {
 		return nil
 	}
 
-	serviceType := svc.ServiceType
+	serviceType := svc.Type
 	if serviceType == "" {
 		serviceType = corev1.ServiceTypeClusterIP
 	}
@@ -439,10 +440,8 @@ func configureService(svc *corev1alpha1.Service) *mariadbv1alpha1.ServiceTemplat
 	if len(svc.Annotations) > 0 {
 		tmpl.Metadata = &mariadbv1alpha1.Metadata{Annotations: svc.Annotations}
 	}
-	if serviceType == corev1.ServiceTypeLoadBalancer &&
-		svc.LoadBalancerService != nil &&
-		svc.LoadBalancerService.SourceRanges != nil {
-		tmpl.LoadBalancerSourceRanges = svc.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
+	if serviceType == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerSourceRanges != nil {
+		tmpl.LoadBalancerSourceRanges = svc.LoadBalancerSourceRanges.NormalizedSourceRanges()
 	}
 	return tmpl
 }

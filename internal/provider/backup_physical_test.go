@@ -25,24 +25,24 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
 )
 
-func physicalBackup(name string) *backupv1alpha1.Backup {
-	return &backupv1alpha1.Backup{
+func physicalBackup(name string) *backupv1.Backup {
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin:     backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{Name: "db"},
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{Name: "db"},
 			},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
-			ClassRef:   commonv1alpha1.ObjectRef{Name: "mariadb"},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
+			ClassRef:   commonv1.ObjectRef{Name: "mariadb"},
 			Parameters: &runtime.RawExtension{Raw: []byte(`{"type":"physical"}`)},
 		},
 	}
@@ -105,14 +105,14 @@ func TestCleanupBackupDispatchesToPhysical(t *testing.T) {
 func TestSyncRestoreRejectsPhysicalInPlace(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
 	sourceBackup := physicalBackup("backup-1")
-	sourceBackup.Status.State = backupv1alpha1.BackupStateSucceeded
-	restore := &backupv1alpha1.Restore{
+	sourceBackup.Status.State = backupv1.BackupStateSucceeded
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-1", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "backup-1"}},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "backup-1"}},
 			},
 		},
 	}
@@ -121,20 +121,20 @@ func TestSyncRestoreRejectsPhysicalInPlace(t *testing.T) {
 	p := &MariaDBProvider{}
 	out, err := p.SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, out.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, out.State)
 	assert.Contains(t, out.Message, "spec.dataSource")
 
 	// No operator Restore must be created for a physical source.
 	assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.Restore{}, "restore-1")))
 }
 
-func instanceSeededFrom(backupName string) *corev1alpha1.Instance {
-	return &corev1alpha1.Instance{
+func instanceSeededFrom(backupName string) *oecorev1.Instance {
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			DataSource: &backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: backupName}},
+		Spec: oecorev1.InstanceSpec{
+			DataSource: &backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: backupName}},
 			},
 		},
 	}
@@ -152,9 +152,9 @@ func TestResolveBootstrapFrom(t *testing.T) {
 
 	t.Run("waits for a source backup that has not succeeded", func(t *testing.T) {
 		source := physicalBackup("backup-1")
-		source.Spec.Origin.Type = backupv1alpha1.BackupOriginTypeInstance
-		source.Spec.Origin.InstanceRef = &commonv1alpha1.ObjectRef{Name: "source-db"}
-		source.Status.State = backupv1alpha1.BackupStateRunning
+		source.Spec.Origin.Type = backupv1.BackupOriginTypeInstance
+		source.Spec.Origin.InstanceRef = &commonv1.ObjectRef{Name: "source-db"}
+		source.Status.State = backupv1.BackupStateRunning
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"),
 			source, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -167,8 +167,8 @@ func TestResolveBootstrapFrom(t *testing.T) {
 	t.Run("succeeded logical source builds a logical bootstrapFrom pinned to the source", func(t *testing.T) {
 		source := physicalBackup("backup-1")
 		source.Spec.Parameters = &runtime.RawExtension{Raw: []byte(`{"type":"logical"}`)}
-		source.Spec.Origin.InstanceRef = &commonv1alpha1.ObjectRef{Name: "source-db"}
-		source.Status.State = backupv1alpha1.BackupStateSucceeded
+		source.Spec.Origin.InstanceRef = &commonv1.ObjectRef{Name: "source-db"}
+		source.Status.State = backupv1.BackupStateSucceeded
 		source.Status.CompletedAt = &completedAt
 		source.Status.Path = "team/backups/ns/source-db/uid-src/s3"
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"),
@@ -188,7 +188,7 @@ func TestResolveBootstrapFrom(t *testing.T) {
 	t.Run("source backup without a type defaults to logical", func(t *testing.T) {
 		source := physicalBackup("backup-1")
 		source.Spec.Parameters = nil
-		source.Status.State = backupv1alpha1.BackupStateSucceeded
+		source.Status.State = backupv1.BackupStateSucceeded
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"),
 			source, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -201,7 +201,7 @@ func TestResolveBootstrapFrom(t *testing.T) {
 	t.Run("failed source backup is a terminal seeding failure", func(t *testing.T) {
 		source := physicalBackup("backup-1")
 		source.Spec.Parameters = &runtime.RawExtension{Raw: []byte(`{"type":"logical"}`)}
-		source.Status.State = backupv1alpha1.BackupStateFailed
+		source.Status.State = backupv1.BackupStateFailed
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"),
 			source, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -212,11 +212,11 @@ func TestResolveBootstrapFrom(t *testing.T) {
 
 	t.Run("succeeded physical source without a recorded location reads its origin instance's path", func(t *testing.T) {
 		source := physicalBackup("backup-1")
-		source.Spec.Origin.Type = backupv1alpha1.BackupOriginTypeInstance
-		source.Spec.Origin.InstanceRef = &commonv1alpha1.ObjectRef{Name: "source-db"}
-		source.Status.State = backupv1alpha1.BackupStateSucceeded
+		source.Spec.Origin.Type = backupv1.BackupOriginTypeInstance
+		source.Spec.Origin.InstanceRef = &commonv1.ObjectRef{Name: "source-db"}
+		source.Status.State = backupv1.BackupStateSucceeded
 		source.Status.CompletedAt = &completedAt
-		sourceDB := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "source-db", Namespace: "ns", UID: "uid-src"}}
+		sourceDB := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "source-db", Namespace: "ns", UID: "uid-src"}}
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"),
 			source, sourceDB, s3BackupStorage("s3", "https://minio.example.com:9000"))
 
@@ -233,16 +233,16 @@ func TestResolveBootstrapFrom(t *testing.T) {
 
 	t.Run("source backup in a storage the operator cannot read is a terminal seeding failure", func(t *testing.T) {
 		source := physicalBackup("backup-1")
-		source.Status.State = backupv1alpha1.BackupStateSucceeded
+		source.Status.State = backupv1.BackupStateSucceeded
 		source.Status.Path = dbStoragePath
 		bs := s3BackupStorage("s3", "https://minio.example.com:9000")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{InsecureSkipVerify: true}
+		bs.Spec.TLS = &commonv1.TLSConfig{InsecureSkipVerify: true}
 		c := newContextForInstance(t, instanceSeededFrom("backup-1"), source, bs)
 
 		_, _, err := resolveBootstrapFrom(c)
 		var dsErr *controller.DataSourceConfigError
 		require.ErrorAs(t, err, &dsErr)
-		assert.Equal(t, corev1alpha1.ReasonDataSourceFailed, dsErr.Reason)
+		assert.Equal(t, oecorev1.ReasonDataSourceFailed, dsErr.Reason)
 		assert.Contains(t, dsErr.Message, controller.ErrTLSOptionUnsupported.Error())
 	})
 }
@@ -412,7 +412,7 @@ func TestSyncDataSourceStatusLogical(t *testing.T) {
 
 func TestSyncScheduledBackupsDispatchesToPhysical(t *testing.T) {
 	mdb := &mariadbv1alpha1.MariaDB{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
-	instance := instanceWithSchedule(corev1alpha1.InstanceBackupSchedule{
+	instance := instanceWithSchedule(oecorev1.InstanceBackupSchedule{
 		Name:       "daily",
 		Enabled:    true,
 		Cron:       "0 0 * * *",

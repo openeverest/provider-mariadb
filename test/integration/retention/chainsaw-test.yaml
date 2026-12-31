@@ -39,7 +39,7 @@ spec:
             file: 10-galera.yaml
         - assert:
             resource: &galera-ready
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: ret-galera
@@ -93,7 +93,7 @@ spec:
             file: 20-replication.yaml
         - assert:
             resource: &repl-ready
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: ret-repl

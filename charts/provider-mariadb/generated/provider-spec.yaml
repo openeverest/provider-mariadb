@@ -88,6 +88,7 @@ spec:
                 - "false"
           type: object
       type: maxscale
+  defaultTopology: standalone
   defaultVersion: "12.3"
   monitoring:
     componentTypes:
@@ -178,7 +179,7 @@ spec:
           type: object
       type: object
   release:
-    version: 0.4.1
+    version: 0.5.0
   secrets:
     user:
       parametersSchema:
@@ -222,6 +223,7 @@ spec:
           supportedFields:
             openAPIV3Schema:
               properties:
+                image: {}
                 replicas: {}
                 resources: {}
                 schedulingPolicy:
@@ -232,11 +234,13 @@ spec:
                     topologySpreadConstraints: {}
                 service: {}
                 storage: {}
+                version: {}
         proxy:
           optional: true
           supportedFields:
             openAPIV3Schema:
               properties:
+                image: {}
                 replicas: {}
                 resources: {}
                 schedulingPolicy:
@@ -246,6 +250,7 @@ spec:
                     tolerations: {}
                     topologySpreadConstraints: {}
                 service: {}
+                version: {}
       parametersSchema:
         openAPIV3Schema:
           description: |-
@@ -259,6 +264,7 @@ spec:
           supportedFields:
             openAPIV3Schema:
               properties:
+                image: {}
                 replicas: {}
                 resources: {}
                 schedulingPolicy:
@@ -269,11 +275,13 @@ spec:
                     topologySpreadConstraints: {}
                 service: {}
                 storage: {}
+                version: {}
         proxy:
           optional: true
           supportedFields:
             openAPIV3Schema:
               properties:
+                image: {}
                 replicas: {}
                 resources: {}
                 schedulingPolicy:
@@ -283,6 +291,7 @@ spec:
                     tolerations: {}
                     topologySpreadConstraints: {}
                 service: {}
+                version: {}
       parametersSchema:
         openAPIV3Schema:
           description: |-
@@ -296,6 +305,7 @@ spec:
           supportedFields:
             openAPIV3Schema:
               properties:
+                image: {}
                 replicas: {}
                 resources: {}
                 schedulingPolicy:
@@ -306,6 +316,7 @@ spec:
                     topologySpreadConstraints: {}
                 service: {}
                 storage: {}
+                version: {}
   uiSchema:
     galera:
       sections:
@@ -333,7 +344,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:
@@ -430,7 +441,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.proxy.service.serviceType
+              path: spec.components.proxy.service.type
               uiType: select
             replicas:
               fieldParams:
@@ -636,7 +647,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:
@@ -733,7 +744,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.proxy.service.serviceType
+              path: spec.components.proxy.service.type
               uiType: select
             replicas:
               fieldParams:
@@ -928,7 +939,7 @@ spec:
                     value: LoadBalancer
                   - label: NodePort
                     value: NodePort
-              path: spec.components.engine.service.serviceType
+              path: spec.components.engine.service.type
               uiType: select
             podSchedulingPolicy:
               components:

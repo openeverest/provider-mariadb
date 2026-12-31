@@ -25,10 +25,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	apicommon "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	apicommon "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	mariadbbackup "github.com/openeverest/provider-mariadb/definition/backupclasses/mariadb"
 )
@@ -54,14 +54,14 @@ func applyPhysicalBackupParameters(spec *mariadbv1alpha1.PhysicalBackupSpec, par
 // condition into the BackupExecutionStatus the runtime reflects onto the Backup.
 func syncPhysicalBackup(
 	c *controller.Context,
-	backup *backupv1alpha1.Backup,
+	backup *backupv1.Backup,
 	params mariadbbackup.MariadbBackupParameters,
 ) (controller.BackupExecutionStatus, error) {
 	mdb := &mariadbv1alpha1.MariaDB{}
 	if err := c.Get(mdb, c.Name()); err != nil {
 		if apierrors.IsNotFound(err) {
 			return controller.BackupExecutionStatus{
-				State:   backupv1alpha1.BackupStatePending,
+				State:   backupv1.BackupStatePending,
 				Message: "Waiting for MariaDB cluster to exist",
 			}, nil
 		}
@@ -106,7 +106,7 @@ func syncPhysicalBackup(
 
 // cleanupPhysicalBackup honors the Backup deletion policy before deleting the
 // operator PhysicalBackup CR.
-func cleanupPhysicalBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
+func cleanupPhysicalBackup(c *controller.Context, backup *backupv1.Backup) (bool, error) {
 	opBackup := &mariadbv1alpha1.PhysicalBackup{}
 	err := c.Get(opBackup, backup.Name)
 	if apierrors.IsNotFound(err) {
@@ -145,7 +145,7 @@ func reconcileScheduledPhysicalBackup(
 	mdb *mariadbv1alpha1.MariaDB,
 	storageName string,
 	s3 *mariadbv1alpha1.S3,
-	schedule *corev1alpha1.InstanceBackupSchedule,
+	schedule *oecorev1.InstanceBackupSchedule,
 	name string,
 	params mariadbbackup.MariadbBackupParameters,
 ) error {

@@ -2,7 +2,7 @@
 # test) from the imported stream of the deleted source Instance. With no
 # source PointInTimeRecovery left, the provider recovers from the imported
 # physical backups and the binary logs archived next to them.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: import-pitr
@@ -17,7 +17,7 @@ spec:
           name: import-source
         storageRef:
           name: import-s3
-      recoveryTarget: date
+      recoveryTarget: Date
       date: __TARGET__
   topology:
     type: replication

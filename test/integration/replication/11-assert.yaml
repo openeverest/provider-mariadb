@@ -2,7 +2,7 @@
 # bootstraps the 3-node replication cluster, the Instance is Ready and
 # Available and the runtime publishes connection details pointing at the
 # primary Service. The MariaDB CR reports an elected primary.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-replication

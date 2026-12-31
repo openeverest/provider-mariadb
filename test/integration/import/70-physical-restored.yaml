@@ -1,7 +1,7 @@
 # A new Instance seeded from the imported physical backup (__BACKUP__ is
 # substituted by the test). Its credentials Secrets were created beforehand
 # from the source's passwords, since the source Instance is gone.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: import-physical

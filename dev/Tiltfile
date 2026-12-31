@@ -8,8 +8,8 @@
 #   make dev-up            # create the k3d cluster and run `tilt up`
 #   tilt up -f dev/Tiltfile
 #
-# See dev/README.md for configuration and for developing against a core built
-# from source (INSTALL_OPENEVEREST=false).
+# See dev/.env.example for configuration, and "Development" in README.md for
+# developing against a core built from source (INSTALL_OPENEVEREST=false).
 
 # ===========================
 # Utilities
@@ -39,25 +39,23 @@ install_openeverest = str2bool(os.getenv('INSTALL_OPENEVEREST', 'true'))
 
 # OpenEverest core chart version to install: the release go.mod requires.
 # Keep it an exact version. Left empty, Helm installs the latest stable
-# release, v1, whose CRDs a v2 provider cannot use. A range such as
-# `>=2.0.0-0 <3.0.0` picks the wrong one: SemVer sorts pre-release labels
-# alphabetically, so 2.0.0-dev.4 ranks above 2.0.0-alpha.2. Move this
-# together with the core version in go.mod.
+# release, v1, whose CRDs a v2 provider cannot use. Move this together with
+# the core version in go.mod.
 #
 # While go.mod requires a commit of core main whose contract has changed since
 # the last release (the chart's stamp is then a development value, such as
-# 2.0.0-alpha.2.next), no released core serves this provider: the chart
+# 2.0.0-rc.1.next), no released core serves this provider: the chart
 # refuses to install on it, and the provider would stay unready. Run the core
 # from that commit instead, with INSTALL_OPENEVEREST=false (`make openeverest-ref`
 # prints it).
-openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.2')
+openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-rc.1')
 
 # Helm repository that hosts the OpenEverest core chart.
 openeverest_helm_repo = os.getenv(
-    'OPENEVEREST_HELM_REPO', 'https://openeverest.github.io/helm-charts/')
+    'OPENEVEREST_HELM_REPO', 'https://openeverest.io/openeverest')
 
 # Namespaces.
-everest_namespace = os.getenv('EVEREST_NAMESPACE', 'everest-system')
+openeverest_namespace = os.getenv('OPENEVEREST_NAMESPACE', 'openeverest-system')
 provider_namespace = os.getenv('PROVIDER_NAMESPACE', 'default')
 
 # Whether to deploy SeaweedFS + a BackupStorage CR for testing backups/restores.
@@ -111,12 +109,6 @@ if install_openeverest:
     core_flags = [
         '--create-namespace',
         '--set', 'server.initialAdminPassword={0}'.format(ui_admin_password),
-        '--set', 'telemetry=false',
-        '--set', 'upgrade.preflightChecks=false',
-        # Keep the dev install lean: skip the monitoring stack.
-        '--set', 'kube-state-metrics.enabled=false',
-        '--set', 'monitoring.enabled=false',
-        '--set', 'createMonitoringResources=false',
     ]
     if openeverest_version:
         core_flags = core_flags + ['--version', openeverest_version]
@@ -124,8 +116,8 @@ if install_openeverest:
     helm_resource(
         'openeverest',
         'openeverest-repo/openeverest',
-        release_name='everest',
-        namespace=everest_namespace,
+        release_name='openeverest',
+        namespace=openeverest_namespace,
         flags=core_flags,
         port_forwards=[port_forward(8080, 8080, 'Everest UI/API')],
         resource_deps=['openeverest-repo'],

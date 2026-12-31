@@ -118,7 +118,7 @@ spec:
       try:
         - patch:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: tls-managed
@@ -129,7 +129,7 @@ spec:
                       - db.example.test
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: tls-managed
@@ -178,7 +178,7 @@ spec:
               "$PROVIDER_ROOT_PATH/test/integration/tls/connect.sh" tls-managed verify
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: tls-managed

@@ -22,8 +22,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
 // Reasons published on InstanceBackupStoragePITRStatus.
@@ -38,7 +38,7 @@ var _ controller.InstanceBackupStatusReporter = (*MariaDBProvider)(nil)
 // the Instance's PITR-enabled storage. The window end is the operator's
 // lastRecoverableTime; the operator does not expose a window start, so
 // EarliestRestorableTime is left unset.
-func (p *MariaDBProvider) BackupStorageStatuses(c *controller.Context) ([]corev1alpha1.InstanceBackupStorageStatus, error) {
+func (p *MariaDBProvider) BackupStorageStatuses(c *controller.Context) ([]oecorev1.InstanceBackupStorageStatus, error) {
 	storage, err := pitrEnabledStorage(c.Instance().Spec.Backup)
 	if err != nil {
 		// Misconfiguration is surfaced by validation and Sync; do not fail the
@@ -57,7 +57,7 @@ func (p *MariaDBProvider) BackupStorageStatuses(c *controller.Context) ([]corev1
 		return nil, fmt.Errorf("get PointInTimeRecovery: %w", err)
 	}
 
-	return []corev1alpha1.InstanceBackupStorageStatus{
+	return []oecorev1.InstanceBackupStorageStatus{
 		{
 			Name: storage.StorageRef.Name,
 			PITR: pitrWindow(pitr.Status.LastRecoverableTime),
@@ -69,26 +69,26 @@ func (p *MariaDBProvider) BackupStorageStatuses(c *controller.Context) ([]corev1
 // window status. Until a full base backup has completed and binary logs have
 // been archived, the operator publishes no recoverable time and the window is
 // Unavailable.
-func pitrWindow(lastRecoverableTime *string) *corev1alpha1.InstanceBackupStoragePITRStatus {
+func pitrWindow(lastRecoverableTime *string) *oecorev1.InstanceBackupStoragePITRStatus {
 	if lastRecoverableTime == nil || *lastRecoverableTime == "" {
-		return &corev1alpha1.InstanceBackupStoragePITRStatus{
-			State:   corev1alpha1.PITRStateUnavailable,
+		return &oecorev1.InstanceBackupStoragePITRStatus{
+			State:   oecorev1.PITRStateUnavailable,
 			Reason:  pitrReasonNoBaseBackup,
 			Message: "Waiting for a full base backup and archived binary logs",
 		}
 	}
 	parsed, err := time.Parse(time.RFC3339, *lastRecoverableTime)
 	if err != nil {
-		return &corev1alpha1.InstanceBackupStoragePITRStatus{
-			State:   corev1alpha1.PITRStateUnavailable,
+		return &oecorev1.InstanceBackupStoragePITRStatus{
+			State:   oecorev1.PITRStateUnavailable,
 			Reason:  pitrReasonNoBaseBackup,
 			Message: fmt.Sprintf("Invalid lastRecoverableTime %q: %v", *lastRecoverableTime, err),
 		}
 	}
 	latest := metav1.NewTime(parsed)
-	return &corev1alpha1.InstanceBackupStoragePITRStatus{
+	return &oecorev1.InstanceBackupStoragePITRStatus{
 		LatestRestorableTime: &latest,
-		State:                corev1alpha1.PITRStateAvailable,
+		State:                oecorev1.PITRStateAvailable,
 		Reason:               pitrReasonWindowAvailable,
 	}
 }

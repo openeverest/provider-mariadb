@@ -14,9 +14,9 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/preflight"
-	"github.com/openeverest/openeverest/v2/provider-runtime/reconciler"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/preflight"
+	"github.com/openeverest/openeverest/provider-runtime/v2/reconciler"
 
 	"github.com/openeverest/provider-mariadb/internal/provider"
 )
@@ -94,7 +94,7 @@ func holdDataPlaneUpdates(ctx context.Context, p *provider.MariaDBProvider, stop
 	if err := clientgoscheme.AddToScheme(scheme); err != nil {
 		return err
 	}
-	if err := corev1alpha1.AddToScheme(scheme); err != nil {
+	if err := oecorev1.AddToScheme(scheme); err != nil {
 		return err
 	}
 	if err := p.Types()(scheme); err != nil {

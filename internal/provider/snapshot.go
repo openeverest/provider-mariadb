@@ -12,8 +12,8 @@ import (
 	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -58,7 +58,7 @@ var bootstrapSnapshotPath = enginePath.Child("parameters", "bootstrap", "volumeS
 // +kubebuilder:rbac:groups="",resources=pods,verbs=delete
 
 // bootstrapSnapshot is the VolumeSnapshot the Instance asks to start from, or "".
-func bootstrapSnapshot(in *corev1alpha1.Instance) (string, error) {
+func bootstrapSnapshot(in *oecorev1.Instance) (string, error) {
 	engine, ok := in.Spec.Components[common.ComponentEngine]
 	if !ok || engine.Parameters == nil || engine.Parameters.Raw == nil {
 		return "", nil
@@ -76,7 +76,7 @@ func bootstrapSnapshot(in *corev1alpha1.Instance) (string, error) {
 // validateVolumeSnapshotBootstrap checks a bootstrap from a VolumeSnapshot
 // against the rest of the Instance, and that it doesn't change once the
 // Instance is provisioned: the snapshot is only read at creation.
-func validateVolumeSnapshotBootstrap(in, old *corev1alpha1.Instance) field.ErrorList {
+func validateVolumeSnapshotBootstrap(in, old *oecorev1.Instance) field.ErrorList {
 	name, err := bootstrapSnapshot(in)
 	if err != nil {
 		return nil // reported with the other engine parameters

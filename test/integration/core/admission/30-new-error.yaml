@@ -1,5 +1,5 @@
 # Keeps the stored error and adds one: storage below the 1Gi minimum.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-mariadb-admission

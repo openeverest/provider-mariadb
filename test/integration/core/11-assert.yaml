@@ -2,7 +2,7 @@
 # provisions the cluster, the provider's Status() reports it converged and
 # available, the Instance is Ready, and the runtime publishes connection
 # details.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-instance

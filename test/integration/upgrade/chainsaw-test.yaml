@@ -56,7 +56,7 @@ spec:
             file: 10-backupstorage.yaml
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: BackupStorage
               metadata:
                 name: upgrade-s3
@@ -80,7 +80,7 @@ spec:
       try:
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-standalone
@@ -89,7 +89,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-galera
@@ -98,7 +98,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-replication
@@ -107,7 +107,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-pitr
@@ -135,7 +135,7 @@ spec:
             file: 30-backup.yaml
         - assert:
             resource:
-              apiVersion: backup.openeverest.io/v1alpha1
+              apiVersion: backup.openeverest.io/v1
               kind: Backup
               metadata:
                 name: upgrade-backup
@@ -148,7 +148,7 @@ spec:
       try:
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-pitr
@@ -201,7 +201,7 @@ spec:
       try:
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-standalone
@@ -210,7 +210,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-galera
@@ -219,7 +219,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-replication
@@ -228,7 +228,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-pitr
@@ -237,7 +237,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-pitr
@@ -276,7 +276,7 @@ spec:
             file: 40-restore.yaml
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: upgrade-restored
@@ -295,26 +295,26 @@ spec:
       try:
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: upgrade-restored
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: upgrade-standalone
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: upgrade-galera
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: upgrade-replication
         - delete:
             ref:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               name: upgrade-pitr

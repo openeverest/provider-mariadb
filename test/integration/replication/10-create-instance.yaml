@@ -1,7 +1,7 @@
 # A 3-node async replication MariaDB Instance used by the replication HA suite.
 # The backup storage stages the physical backup used to seed new replicas when
 # scaling out; no backups are scheduled.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-replication

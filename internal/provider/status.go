@@ -34,9 +34,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -56,8 +56,8 @@ const (
 
 // Reasons explaining why clients cannot connect, or why that is unknown.
 const (
-	reasonNotCreated           = corev1alpha1.ReasonNotCreated
-	reasonRestoring            = corev1alpha1.ConditionRestoring
+	reasonNotCreated           = oecorev1.ReasonNotCreated
+	reasonRestoring            = oecorev1.ConditionRestoring
 	reasonRotatingRootPassword = "RotatingRootPassword"
 	reasonNoPrimary            = "NoPrimary"
 	reasonPrimaryNotReported   = "PrimaryNotReported"
@@ -77,10 +77,10 @@ var operatorErrorReasons = map[string]string{
 	mariadbv1alpha1.ConditionReasonReplicaRecoverError: reasonReplicaRecoveryFailed,
 	mariadbv1alpha1.ConditionReasonArchiveBinlogsError: reasonBinlogArchivingFailed,
 	mariadbv1alpha1.ConditionReasonReplayBinlogsError:  reasonBinlogReplayFailed,
-	mariadbv1alpha1.ConditionReasonFailed:              corev1alpha1.ReasonEngineError,
+	mariadbv1alpha1.ConditionReasonFailed:              oecorev1.ReasonEngineError,
 	// The operator reports an unhealthy pass as Ready=False with this reason
 	// and the error as its message.
-	mariadbv1alpha1.ConditionReasonHealthy: corev1alpha1.ReasonEngineError,
+	mariadbv1alpha1.ConditionReasonHealthy: oecorev1.ReasonEngineError,
 }
 
 // errFragmentConflict is how the API server refuses a write made from a stale
@@ -296,7 +296,7 @@ func runningRestore(c *controller.Context) (*restoreInProgress, error) {
 			message = "The instance is being seeded from its data source"
 		}
 		return &restoreInProgress{
-			reason:      corev1alpha1.ReasonSeeding,
+			reason:      oecorev1.ReasonSeeding,
 			message:     message,
 			seeding:     true,
 			loadingData: ds.State == controller.DataSourceStateRestoring,
@@ -308,7 +308,7 @@ func runningRestore(c *controller.Context) (*restoreInProgress, error) {
 		return nil, err
 	}
 	return &restoreInProgress{
-		reason:      corev1alpha1.ConditionRestoring,
+		reason:      oecorev1.ConditionRestoring,
 		message:     fmt.Sprintf("Restore %s is running", name),
 		loadingData: true,
 	}, nil
@@ -317,7 +317,7 @@ func runningRestore(c *controller.Context) (*restoreInProgress, error) {
 // activeRestoreName returns the name of a Restore targeting the Instance that
 // has not reached a terminal state, or "" when there is none.
 func activeRestoreName(c *controller.Context) (string, error) {
-	restores := &backupv1alpha1.RestoreList{}
+	restores := &backupv1.RestoreList{}
 	if err := c.List(restores, client.MatchingFields{controller.IndexRestoreInstanceName: c.Name()}); err != nil {
 		return "", fmt.Errorf("list Restore resources for instance %q: %w", c.Name(), err)
 	}
@@ -329,7 +329,7 @@ func activeRestoreName(c *controller.Context) (string, error) {
 			continue
 		}
 		switch r.Status.State {
-		case backupv1alpha1.RestoreStateSucceeded, backupv1alpha1.RestoreStateFailed:
+		case backupv1.RestoreStateSucceeded, backupv1.RestoreStateFailed:
 		default:
 			names = append(names, r.Name)
 		}
@@ -364,21 +364,21 @@ func (o *observation) facts() controller.Status {
 	}
 
 	if o.restore != nil {
-		status = status.WithOperation(corev1alpha1.ConditionRestoring, o.restore.reason, o.restore.message)
+		status = status.WithOperation(oecorev1.ConditionRestoring, o.restore.reason, o.restore.message)
 	}
 	if o.mdb.IsResizingStorage() {
-		reason, message := corev1alpha1.ReasonStorageExpansionTriggered, "The data volumes are being resized"
+		reason, message := oecorev1.ReasonStorageExpansionTriggered, "The data volumes are being resized"
 		if o.mdb.IsWaitingForStorageResize() {
-			reason, message = corev1alpha1.ReasonStorageFileSystemResizePending, "Waiting for the file systems of the data volumes to be resized"
+			reason, message = oecorev1.ReasonStorageFileSystemResizePending, "Waiting for the file systems of the data volumes to be resized"
 		}
-		status = status.WithOperation(corev1alpha1.ConditionStorageResizing, reason, message)
+		status = status.WithOperation(oecorev1.ConditionStorageResizing, reason, message)
 	}
 
 	status.Message = o.waitingFor()
 	status.Converged = status.Message == ""
 
 	if !status.Converged && o.rollingOutImage() {
-		status = status.WithOperation(corev1alpha1.ConditionUpgrading, reasonRollingOutImage,
+		status = status.WithOperation(oecorev1.ConditionUpgrading, reasonRollingOutImage,
 			"Rolling out image "+o.mdb.Spec.Image)
 	}
 	return status
@@ -565,7 +565,7 @@ func (o *observation) rollingOutImage() bool {
 func (o *observation) availability() (controller.Availability, string, string) {
 	switch {
 	case o.restore != nil && o.restore.seeding:
-		return controller.Unavailable, corev1alpha1.ReasonLoadingData, "The instance is being seeded from its data source"
+		return controller.Unavailable, oecorev1.ReasonLoadingData, "The instance is being seeded from its data source"
 	case o.restore != nil:
 		return controller.Unavailable, reasonRestoring, "A restore is replacing the data"
 	case o.rotatingRoot:
@@ -662,7 +662,7 @@ func enqueueOperatorChildInstance() func(ctx context.Context, obj client.Object)
 // Instance stops reporting a restore as soon as it reaches a terminal state.
 func enqueueRestoreInstance() func(ctx context.Context, obj client.Object) []reconcile.Request {
 	return func(_ context.Context, obj client.Object) []reconcile.Request {
-		restore, ok := obj.(*backupv1alpha1.Restore)
+		restore, ok := obj.(*backupv1.Restore)
 		if !ok || restore.Spec.InstanceRef.Name == "" {
 			return nil
 		}

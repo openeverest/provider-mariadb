@@ -1,6 +1,6 @@
 ---
 # A minimal prometheus class, under a test-local name.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringClass
 metadata:
   name: prometheus-it
@@ -8,7 +8,7 @@ spec:
   controllerName: test.openeverest.io/provider-mariadb-it
   extensionManaged:
     requires:
-      metrics: true
+      metrics: {}
   authModes:
     - name: Anonymous
   destinationParametersSchema:
@@ -21,7 +21,7 @@ spec:
             type: string
 ---
 # A minimal victoriametrics class, under a test-local name.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringClass
 metadata:
   name: victoriametrics-it
@@ -29,7 +29,7 @@ spec:
   controllerName: test.openeverest.io/provider-mariadb-it
   extensionManaged:
     requires:
-      metrics: true
+      metrics: {}
   authModes:
     - name: Anonymous
   destinationParametersSchema:
@@ -41,7 +41,7 @@ spec:
           additionalProperties:
             type: string
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata:
   name: prometheus-it
@@ -52,7 +52,7 @@ spec:
     podMonitorLabels:
       release: kps
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata:
   name: victoriametrics-it

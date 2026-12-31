@@ -32,8 +32,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/utils/ptr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
 )
@@ -56,7 +56,7 @@ const (
 )
 
 // validateTLS checks the TLS parameters of in on their own.
-func validateTLS(in *corev1alpha1.Instance) field.ErrorList {
+func validateTLS(in *oecorev1.Instance) field.ErrorList {
 	params, err := instanceTLS(in)
 	if err != nil {
 		return field.ErrorList{field.Invalid(field.NewPath("spec", "parameters"), field.OmitValueType{}, err.Error())}
@@ -147,7 +147,7 @@ func describeIssuer(ref cmmeta.IssuerReference) string {
 // validateTLSTransition rejects, on an update of a provisioned Instance,
 // turning TLS off and changing where the certificate comes from.
 // validateDeployedTLS checks the same against the running MariaDB.
-func validateTLSTransition(in, old *corev1alpha1.Instance) field.ErrorList {
+func validateTLSTransition(in, old *oecorev1.Instance) field.ErrorList {
 	before, err := instanceTLS(old)
 	if err != nil || before.Mode == definition.TLSModeDisabled {
 		return nil

@@ -28,8 +28,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -41,23 +41,23 @@ func newTopologyContext(t *testing.T, topology string, replicas *int32, objs ...
 	t.Helper()
 
 	scheme := runtime.NewScheme()
-	if err := corev1alpha1.AddToScheme(scheme); err != nil {
+	if err := oecorev1.AddToScheme(scheme); err != nil {
 		t.Fatalf("add core scheme: %v", err)
 	}
 	if err := mariadbv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatalf("add mariadb scheme: %v", err)
 	}
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Type: common.ComponentTypeMariaDB, Replicas: replicas},
 			},
 		},
 	}
 	if topology != "" {
-		instance.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		instance.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 
 	builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(instance)
@@ -157,7 +157,7 @@ func TestSyncMariaDB_GaleraConfigVolumeStorageClass(t *testing.T) {
 		t.Helper()
 		h := newSyncHarness(t, "galera", nil, objs...)
 		engine := h.Instance().Spec.Components[common.ComponentEngine]
-		engine.Storage = &corev1alpha1.Storage{Size: resource.MustParse("10Gi"), StorageClass: storageClass}
+		engine.Storage = &oecorev1.Storage{Size: resource.MustParse("10Gi"), StorageClass: storageClass}
 		h.Instance().Spec.Components[common.ComponentEngine] = engine
 		require.NoError(t, SyncMariaDB(h.Context))
 		require.NoError(t, SyncMariaDB(h.Context), "a later sync must keep it declared")

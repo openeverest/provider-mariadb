@@ -2,7 +2,7 @@
 # enabled on the SeaweedFS storage. A physical backup schedule on that storage
 # serves as the full base backup; the provider reconciles a PointInTimeRecovery
 # CR and turns on binary log archival on the primary.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: pitr-source

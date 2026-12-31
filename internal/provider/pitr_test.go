@@ -28,10 +28,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/definition"
 	"github.com/openeverest/provider-mariadb/internal/common"
@@ -39,7 +39,7 @@ import (
 
 // newPITRContext builds a controller.Context bound to a caller-provided Instance
 // (the shared newContextWith uses a fixed spec-less Instance).
-func newPITRContext(t *testing.T, instance *corev1alpha1.Instance, objs ...client.Object) *controller.Context {
+func newPITRContext(t *testing.T, instance *oecorev1.Instance, objs ...client.Object) *controller.Context {
 	t.Helper()
 	scheme := newBackupTestScheme(t)
 	fakeClient := fake.NewClientBuilder().
@@ -49,8 +49,8 @@ func newPITRContext(t *testing.T, instance *corev1alpha1.Instance, objs ...clien
 	return controller.NewContext(context.Background(), fakeClient, instance, common.ProviderName)
 }
 
-func physicalSchedule(name string) corev1alpha1.InstanceBackupSchedule {
-	return corev1alpha1.InstanceBackupSchedule{
+func physicalSchedule(name string) oecorev1.InstanceBackupSchedule {
+	return oecorev1.InstanceBackupSchedule{
 		Name:       name,
 		Enabled:    true,
 		Cron:       "0 0 * * *",
@@ -58,34 +58,34 @@ func physicalSchedule(name string) corev1alpha1.InstanceBackupSchedule {
 	}
 }
 
-func logicalSchedule(name string) corev1alpha1.InstanceBackupSchedule {
-	return corev1alpha1.InstanceBackupSchedule{
+func logicalSchedule(name string) oecorev1.InstanceBackupSchedule {
+	return oecorev1.InstanceBackupSchedule{
 		Name:    name,
 		Enabled: true,
 		Cron:    "0 0 * * *",
 	}
 }
 
-func pitrStorage(name string, enabled bool, schedules ...corev1alpha1.InstanceBackupSchedule) corev1alpha1.InstanceBackupStorage {
-	s := corev1alpha1.InstanceBackupStorage{
-		StorageRef: commonv1alpha1.ObjectRef{Name: name},
+func pitrStorage(name string, enabled bool, schedules ...oecorev1.InstanceBackupSchedule) oecorev1.InstanceBackupStorage {
+	s := oecorev1.InstanceBackupStorage{
+		StorageRef: commonv1.ObjectRef{Name: name},
 		Schedules:  schedules,
 	}
 	if enabled {
-		s.PITR = &corev1alpha1.InstanceBackupStoragePITR{Enabled: true}
+		s.PITR = &oecorev1.InstanceBackupStoragePITR{Enabled: true}
 	}
 	return s
 }
 
-func pitrInstance(topology string, storages ...corev1alpha1.InstanceBackupStorage) *corev1alpha1.Instance {
-	in := &corev1alpha1.Instance{
+func pitrInstance(topology string, storages ...oecorev1.InstanceBackupStorage) *oecorev1.Instance {
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			Backup: &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: storages},
+		Spec: oecorev1.InstanceSpec{
+			Backup: &oecorev1.InstanceBackupSpec{Enabled: true, Storages: storages},
 		},
 	}
 	if topology != "" {
-		in.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		in.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 	return in
 }
@@ -101,7 +101,7 @@ func TestPITREnabledStorage(t *testing.T) {
 		assert.Nil(t, got)
 	})
 	t.Run("no PITR-enabled storage", func(t *testing.T) {
-		cfg := &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: []corev1alpha1.InstanceBackupStorage{
+		cfg := &oecorev1.InstanceBackupSpec{Enabled: true, Storages: []oecorev1.InstanceBackupStorage{
 			pitrStorage("s1", false),
 		}}
 		got, err := pitrEnabledStorage(cfg)
@@ -109,7 +109,7 @@ func TestPITREnabledStorage(t *testing.T) {
 		assert.Nil(t, got)
 	})
 	t.Run("single PITR-enabled storage wins", func(t *testing.T) {
-		cfg := &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: []corev1alpha1.InstanceBackupStorage{
+		cfg := &oecorev1.InstanceBackupSpec{Enabled: true, Storages: []oecorev1.InstanceBackupStorage{
 			pitrStorage("s1", false),
 			pitrStorage("s2", true),
 		}}
@@ -119,7 +119,7 @@ func TestPITREnabledStorage(t *testing.T) {
 		assert.Equal(t, "s2", got.StorageRef.Name)
 	})
 	t.Run("more than one PITR-enabled storage is rejected", func(t *testing.T) {
-		cfg := &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: []corev1alpha1.InstanceBackupStorage{
+		cfg := &oecorev1.InstanceBackupSpec{Enabled: true, Storages: []oecorev1.InstanceBackupStorage{
 			pitrStorage("s1", true),
 			pitrStorage("s2", true),
 		}}
@@ -236,13 +236,13 @@ func TestSyncPITRHoldsStorage(t *testing.T) {
 
 	t.Run("creates nothing for a storage the operator cannot express", func(t *testing.T) {
 		bs := s3BackupStorage("s3", "https://minio.example.com:9000")
-		bs.Spec.TLS = &commonv1alpha1.TLSConfig{InsecureSkipVerify: true}
+		bs.Spec.TLS = &commonv1.TLSConfig{InsecureSkipVerify: true}
 		c := newPITRContext(t, in.DeepCopy(), mariadbCR(), bs)
 
 		require.NoError(t, SyncPITR(c))
 		assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.PointInTimeRecovery{}, pitrCRName("db"))))
 		assert.True(t, controller.IsNotFound(c.Get(&mariadbv1alpha1.PhysicalBackup{}, pitrBaseBackupName("db"))))
-		assert.Equal(t, corev1alpha1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
+		assert.Equal(t, oecorev1.ReasonTLSOptionUnsupported, storageReason(t, c, "s3"))
 	})
 }
 
@@ -307,16 +307,16 @@ func TestDesiredPITRRef(t *testing.T) {
 	})
 }
 
-func instanceSeededFromPITR(target backupv1alpha1.RecoveryTarget, date *metav1.Time) *corev1alpha1.Instance {
-	return &corev1alpha1.Instance{
+func instanceSeededFromPITR(target backupv1.RecoveryTarget, date *metav1.Time) *oecorev1.Instance {
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"},
-		Spec: corev1alpha1.InstanceSpec{
-			DataSource: &backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypePointInTime,
-				PointInTime: &backupv1alpha1.DataSourcePointInTime{
-					Source: backupv1alpha1.StreamSource{
-						InstanceRef: &commonv1alpha1.ObjectRef{Name: "src"},
-						StorageRef:  commonv1alpha1.ObjectRef{Name: "s3"},
+		Spec: oecorev1.InstanceSpec{
+			DataSource: &backupv1.DataSource{
+				Type: backupv1.DataSourceTypePointInTime,
+				PointInTime: &backupv1.DataSourcePointInTime{
+					Source: backupv1.StreamSource{
+						InstanceRef: &commonv1.ObjectRef{Name: "src"},
+						StorageRef:  commonv1.ObjectRef{Name: "s3"},
 					},
 					RecoveryTarget: target,
 					Date:           date,
@@ -339,7 +339,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 
 	t.Run("date target sets the recovery time and physical content type", func(t *testing.T) {
 		date := metav1.NewTime(time.Date(2026, 2, 20, 18, 0, 4, 0, time.UTC))
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, &date)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetDate, &date)
 		c := newPITRContext(t, in, sourcePITR)
 
 		bootstrap, sourceInstance, err := resolveBootstrapFrom(c)
@@ -367,7 +367,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 		source.Status.LastRecoverableTime = ptr.To(latest.Format(time.RFC3339))
 		for offset, wantErr := range map[time.Duration]bool{-time.Second: false, 0: false, time.Second: true} {
 			date := metav1.NewTime(latest.Add(offset))
-			c := newPITRContext(t, instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, &date), source)
+			c := newPITRContext(t, instanceSeededFromPITR(backupv1.RecoveryTargetDate, &date), source)
 
 			_, _, err := resolveBootstrapFrom(c)
 			if !wantErr {
@@ -381,7 +381,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 	})
 
 	t.Run("latest target leaves the recovery time unset", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		c := newPITRContext(t, in, sourcePITR)
 
 		bootstrap, _, err := resolveBootstrapFrom(c)
@@ -393,7 +393,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 	})
 
 	t.Run("waits for the source PITR CR", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		c := newPITRContext(t, in)
 
 		_, _, err := resolveBootstrapFrom(c)
@@ -403,7 +403,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 	})
 
 	t.Run("missing source instanceRef is a data source error", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 		in.Spec.DataSource.PointInTime.Source.InstanceRef = nil
 		c := newPITRContext(t, in, sourcePITR)
 
@@ -414,7 +414,7 @@ func TestResolvePointInTimeBootstrapFrom(t *testing.T) {
 	})
 
 	t.Run("date target without a date is a data source error", func(t *testing.T) {
-		in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetDate, nil)
+		in := instanceSeededFromPITR(backupv1.RecoveryTargetDate, nil)
 		c := newPITRContext(t, in, sourcePITR)
 
 		_, _, err := resolveBootstrapFrom(c)
@@ -428,14 +428,14 @@ func TestPITRWindow(t *testing.T) {
 	t.Run("unavailable without a recoverable time", func(t *testing.T) {
 		got := pitrWindow(nil)
 		require.NotNil(t, got)
-		assert.Equal(t, corev1alpha1.PITRStateUnavailable, got.State)
+		assert.Equal(t, oecorev1.PITRStateUnavailable, got.State)
 		assert.Nil(t, got.LatestRestorableTime)
 	})
 	t.Run("available with a valid recoverable time", func(t *testing.T) {
 		ts := "2026-02-20T18:00:04Z"
 		got := pitrWindow(&ts)
 		require.NotNil(t, got)
-		assert.Equal(t, corev1alpha1.PITRStateAvailable, got.State)
+		assert.Equal(t, oecorev1.PITRStateAvailable, got.State)
 		require.NotNil(t, got.LatestRestorableTime)
 		assert.Equal(t, time.Date(2026, 2, 20, 18, 0, 4, 0, time.UTC), got.LatestRestorableTime.UTC())
 	})
@@ -443,7 +443,7 @@ func TestPITRWindow(t *testing.T) {
 		ts := "not-a-time"
 		got := pitrWindow(&ts)
 		require.NotNil(t, got)
-		assert.Equal(t, corev1alpha1.PITRStateUnavailable, got.State)
+		assert.Equal(t, oecorev1.PITRStateUnavailable, got.State)
 	})
 }
 
@@ -464,7 +464,7 @@ func TestBackupStorageStatuses(t *testing.T) {
 		require.Len(t, got, 1)
 		assert.Equal(t, "s3", got[0].Name)
 		require.NotNil(t, got[0].PITR)
-		assert.Equal(t, corev1alpha1.PITRStateAvailable, got[0].PITR.State)
+		assert.Equal(t, oecorev1.PITRStateAvailable, got[0].PITR.State)
 	})
 	t.Run("nil when PITR is disabled", func(t *testing.T) {
 		in := pitrInstance(string(definition.TopologyTypeReplication), pitrStorage("s3", false))
@@ -482,18 +482,18 @@ func TestBackupStorageStatuses(t *testing.T) {
 // in-place Restore CR of type PointInTime must be rejected without creating any
 // operator Restore.
 func TestSyncRestoreRejectsPointInTimeInPlace(t *testing.T) {
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore-pit", Namespace: "ns"},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: "db"},
-			DataSource: backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypePointInTime,
-				PointInTime: &backupv1alpha1.DataSourcePointInTime{
-					Source: backupv1alpha1.StreamSource{
-						InstanceRef: &commonv1alpha1.ObjectRef{Name: "src"},
-						StorageRef:  commonv1alpha1.ObjectRef{Name: "s3"},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: "db"},
+			DataSource: backupv1.DataSource{
+				Type: backupv1.DataSourceTypePointInTime,
+				PointInTime: &backupv1.DataSourcePointInTime{
+					Source: backupv1.StreamSource{
+						InstanceRef: &commonv1.ObjectRef{Name: "src"},
+						StorageRef:  commonv1.ObjectRef{Name: "s3"},
 					},
-					RecoveryTarget: backupv1alpha1.RecoveryTargetLatest,
+					RecoveryTarget: backupv1.RecoveryTargetLatest,
 				},
 			},
 		},
@@ -503,7 +503,7 @@ func TestSyncRestoreRejectsPointInTimeInPlace(t *testing.T) {
 	p := &MariaDBProvider{}
 	out, err := p.SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, out.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, out.State)
 	assert.Contains(t, out.Message, "Unsupported dataSource type")
 
 	// No operator Restore must be created for an in-place PITR attempt.
@@ -573,7 +573,7 @@ func TestSyncDataSourceStatusPointInTime(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := instanceSeededFromPITR(backupv1alpha1.RecoveryTargetLatest, nil)
+			in := instanceSeededFromPITR(backupv1.RecoveryTargetLatest, nil)
 			c := newPITRContext(t, in, tt.mdb)
 			require.NoError(t, syncDataSourceStatus(c))
 			got := c.GetDataSourceStatus()

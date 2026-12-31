@@ -10,6 +10,9 @@ config:
         replicas: 3
       supportedFields:
         properties:
+          # The image comes from image, else version, else the version bundle.
+          version: {}
+          image: {}
           storage: {}
           resources: {}
           replicas: {}
@@ -25,6 +28,9 @@ config:
       optional: true
       supportedFields:
         properties:
+          # The image comes from image, else version, else the version bundle.
+          version: {}
+          image: {}
           resources: {}
           replicas: {}
           service: {}
@@ -161,7 +167,7 @@ ui:
             int: true
         externalAccess:
           uiType: select
-          path: spec.components.proxy.service.serviceType
+          path: spec.components.proxy.service.type
           fieldParams:
             label: "External access"
             defaultValue: "ClusterIP"
@@ -302,7 +308,7 @@ ui:
                 defaultValue: ""
         externalAccess:
           uiType: select
-          path: spec.components.engine.service.serviceType
+          path: spec.components.engine.service.type
           fieldParams:
             label: "External access"
             defaultValue: "ClusterIP"

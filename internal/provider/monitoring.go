@@ -33,9 +33,9 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-mariadb/internal/common"
 )
@@ -117,7 +117,7 @@ func metricsExporterRequired(c *controller.Context) (bool, error) {
 	// NotRequired.
 	in := c.Instance()
 	if m := in.Spec.Monitoring; (m == nil || len(m.Destinations) == 0) &&
-		in.GetMetricsSourcePolicy() != corev1alpha1.MonitoringSourcePolicyAlways {
+		in.GetMetricsSourcePolicy() != oecorev1.MonitoringSourcePolicyAlways {
 		return false, nil
 	}
 	req, err := c.RequiredSources()
@@ -138,12 +138,12 @@ func metricsExporterRequired(c *controller.Context) (bool, error) {
 // Endpoints are published while the MariaDB runs the exporter: they select the
 // exporter pods, so they yield no scrape target before the operator has
 // started them, and they stay published through rolling restarts.
-func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha1.MonitoringSources, error) {
+func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*oecorev1.MonitoringSources, error) {
 	mdb, err := liveMariaDB(c)
 	if err != nil {
 		return nil, err
 	}
-	s := &corev1alpha1.MonitoringSources{}
+	s := &oecorev1.MonitoringSources{}
 	if mdb.UID == "" {
 		return s, nil
 	}
@@ -154,13 +154,13 @@ func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha
 	if auditLogsOnContainer(mdb.Spec.MyCnf) {
 		logTypes = append(logTypes, auditLogType)
 	}
-	s.Logs = append(s.Logs, corev1alpha1.LogStream{
+	s.Logs = append(s.Logs, oecorev1.LogStream{
 		Component:      common.ComponentEngine,
 		Kind:           metricsKind,
 		PodSelector:    selector,
 		Container:      builder.MariadbContainerName,
 		Types:          logTypes,
-		Format:         corev1alpha1.LogFormatText,
+		Format:         oecorev1.LogFormatText,
 		MultilineStart: `^\d{4}-\d{2}-\d{2}[ T]`,
 	})
 
@@ -174,7 +174,7 @@ func (p *MariaDBProvider) MonitoringSources(c *controller.Context) (*corev1alpha
 	port := cmp.Or(mdb.Spec.Port, defaultMariaDBPort)
 	for i := range int(mdb.Spec.Replicas) {
 		target := fmt.Sprintf("%s:%d", statefulset.PodFQDNWithService(mdb.ObjectMeta, i, service), port)
-		s.Metrics = append(s.Metrics, corev1alpha1.MetricsEndpoint{
+		s.Metrics = append(s.Metrics, oecorev1.MetricsEndpoint{
 			Component:   common.ComponentEngine,
 			Kind:        metricsKind,
 			PodSelector: selector,
