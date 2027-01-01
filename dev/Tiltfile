@@ -130,6 +130,9 @@ local_resource(
     'provider-generate',
     'make -C {0} generate'.format(provider_dir),
     deps=['{0}/definition'.format(provider_dir)],
+    # provider-sdk generate writes zz_generated.* under definition/; without
+    # ignoring them, every generate run retriggers itself.
+    ignore=['{0}/definition/**/zz_generated.*'.format(provider_dir)],
     labels=['provider'],
 )
 
